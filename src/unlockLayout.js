@@ -1,11 +1,14 @@
 /* macos-lockscreen@gunjan-ghangare
- * Layout manager that places the macOS clock, user block, and password prompt.
+ * Compact lock-screen layout: clock near the top, auth group anchored above
+ * the bottom edge with no stretched gaps.
  */
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+const AUTH_GAP = 10;
+const MIN_BOTTOM_MARGIN = 48;
+const MAX_BOTTOM_MARGIN = 60;
 
 export const MacOSUnlockLayout = GObject.registerClass(
 class MacOSUnlockLayout extends Clutter.LayoutManager {
@@ -19,103 +22,118 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
-        const monitor = Main.layoutManager.primaryMonitor;
-        const width = monitor?.width ?? 0;
-        return [width, width];
+        return [0, 0];
     }
 
     vfunc_get_preferred_height(_container, _forWidth) {
-        const monitor = Main.layoutManager.primaryMonitor;
-        const height = monitor?.height ?? 0;
-        return [height, height];
+        return [0, 0];
     }
 
     vfunc_allocate(container, box) {
-        const [width, height] = box.get_size();
-        const monitor = Main.layoutManager.primaryMonitor;
-        const screenWidth = monitor?.width ?? width;
-        const screenHeight = monitor?.height ?? height;
+        const [screenWidth, screenHeight] = box.get_size();
         const actorBox = new Clutter.ActorBox();
 
-        this._allocateCentered(this._clockBlock, actorBox, screenWidth, Math.round(screenHeight * 0.085));
+        this._clockBlock?.applyScale?.(screenHeight);
 
-        const stack = this._dialog._stack;
+        const topOffset = Math.max(24, Math.round(screenHeight * 0.05));
+        this._allocateCentered(this._clockBlock, actorBox, screenWidth, topOffset);
+
         const promptVisible = Boolean(this._dialog._promptBox?.visible);
-        const [, , stackWidth, stackHeight] = stack.get_preferred_size();
-        const [, , userWidth, userHeight] = this._userBlock.get_preferred_size();
-        const [, , escWidth, escHeight] = this._escHint.get_preferred_size();
+        const [, userNatHeight] = this._userBlock.get_preferred_height(-1);
+        const [, promptNatHeight] = promptVisible
+            ? this._dialog._promptBox.get_preferred_height(-1)
+            : [0, 0];
+        const [, escNatHeight] = promptVisible
+            ? this._escHint.get_preferred_height(-1)
+            : [0, 0];
 
-        const columnWidth = Math.max(stackWidth, userWidth, 280);
-        const columnX = Math.floor((screenWidth - columnWidth) / 2);
-        const bottomPad = Math.round(screenHeight * 0.065);
-        const promptGap = promptVisible ? 10 : 0;
-        const escGap = promptVisible ? 8 : 0;
-        const promptHeight = promptVisible ? stackHeight : 0;
-        const hintHeight = promptVisible ? escHeight : 0;
+        const promptHeight = promptVisible ? Math.max(32, Math.min(promptNatHeight, 120)) : 0;
+        const escHeight = promptVisible ? escNatHeight : 0;
+        const groupHeight = userNatHeight +
+            (promptVisible ? AUTH_GAP + promptHeight + AUTH_GAP + escHeight : 0);
 
-        const userY = Math.max(
-            Math.round(screenHeight * 0.52),
-            screenHeight - bottomPad - userHeight - promptHeight - hintHeight - promptGap - escGap
+        const bottomMargin = Math.max(
+            MIN_BOTTOM_MARGIN,
+            Math.min(MAX_BOTTOM_MARGIN, Math.round(screenHeight * 0.055))
         );
 
-        actorBox.x1 = Math.floor((screenWidth - userWidth) / 2);
-        actorBox.y1 = userY;
-        actorBox.x2 = actorBox.x1 + userWidth;
-        actorBox.y2 = userY + userHeight;
+        const [, clockNatHeight] = this._clockBlock.get_preferred_height(-1);
+        const minGroupY = topOffset + clockNatHeight + 16;
+        let groupY = screenHeight - bottomMargin - groupHeight;
+        if (groupY < minGroupY)
+            groupY = minGroupY;
+        if (groupY + groupHeight > screenHeight - 8)
+            groupY = Math.max(minGroupY, screenHeight - 8 - groupHeight);
+
+        const [, userNatWidth] = this._userBlock.get_preferred_width(-1);
+        actorBox.x1 = Math.floor((screenWidth - userNatWidth) / 2);
+        actorBox.y1 = groupY;
+        actorBox.x2 = actorBox.x1 + userNatWidth;
+        actorBox.y2 = groupY + userNatHeight;
         this._userBlock.allocate(actorBox);
 
+        const stack = this._dialog._stack;
         if (promptVisible) {
-            actorBox.x1 = columnX;
-            actorBox.y1 = userY + userHeight + promptGap;
-            actorBox.x2 = columnX + columnWidth;
-            actorBox.y2 = actorBox.y1 + stackHeight;
+            const pillWidth = 220;
+            actorBox.x1 = Math.floor((screenWidth - pillWidth) / 2);
+            actorBox.y1 = groupY + userNatHeight + AUTH_GAP;
+            actorBox.x2 = actorBox.x1 + pillWidth;
+            actorBox.y2 = actorBox.y1 + promptHeight;
             stack.allocate(actorBox);
 
-            actorBox.x1 = Math.floor((screenWidth - escWidth) / 2);
-            actorBox.y1 = userY + userHeight + promptGap + stackHeight + escGap;
-            actorBox.x2 = actorBox.x1 + escWidth;
+            const [, escNatWidth] = this._escHint.get_preferred_width(-1);
+            actorBox.x1 = Math.floor((screenWidth - escNatWidth) / 2);
+            actorBox.y1 = groupY + userNatHeight + AUTH_GAP + promptHeight + AUTH_GAP;
+            actorBox.x2 = actorBox.x1 + escNatWidth;
             actorBox.y2 = actorBox.y1 + escHeight;
             this._escHint.allocate(actorBox);
         } else {
-            actorBox.x1 = 0;
-            actorBox.y1 = 0;
-            actorBox.x2 = 0;
-            actorBox.y2 = 0;
-            stack.allocate(actorBox);
-            this._escHint.allocate(actorBox);
+            this._allocateHidden(stack, actorBox);
+            this._allocateHidden(this._escHint, actorBox);
         }
 
+        this._allocateHidden(this._dialog._clock, actorBox);
+
         const notifications = this._dialog._notificationsBox;
-        if (notifications) {
-            const [, , notificationsWidth, notificationsHeight] = notifications.get_preferred_size();
-            const maxHeight = Math.min(notificationsHeight, Math.round(screenHeight * 0.22));
-            actorBox.x1 = Math.floor((screenWidth - notificationsWidth) / 2);
-            actorBox.y1 = Math.max(0, userY - maxHeight - 16);
-            actorBox.x2 = actorBox.x1 + notificationsWidth;
+        if (notifications?.visible) {
+            const [, notificationsNatHeight] = notifications.get_preferred_height(-1);
+            const [, notificationsNatWidth] = notifications.get_preferred_width(-1);
+            const maxHeight = Math.min(notificationsNatHeight, Math.round(screenHeight * 0.2));
+            actorBox.x1 = Math.floor((screenWidth - notificationsNatWidth) / 2);
+            actorBox.y1 = Math.max(topOffset + clockNatHeight + 8, groupY - maxHeight - 12);
+            actorBox.x2 = actorBox.x1 + notificationsNatWidth;
             actorBox.y2 = actorBox.y1 + maxHeight;
             notifications.allocate(actorBox);
+        } else if (notifications) {
+            this._allocateHidden(notifications, actorBox);
         }
 
         const authIndicator = this._dialog._authIndicatorButton;
         if (authIndicator?.visible) {
-            const [, , natWidth, natHeight] = authIndicator.get_preferred_size();
+            const [, natHeight] = authIndicator.get_preferred_height(-1);
+            const [, natWidth] = authIndicator.get_preferred_width(-1);
             const rtl = authIndicator.get_text_direction() === Clutter.TextDirection.RTL;
             actorBox.x1 = rtl ? screenWidth - natWidth : 0;
             actorBox.y1 = screenHeight - natHeight;
             actorBox.x2 = actorBox.x1 + natWidth;
             actorBox.y2 = screenHeight;
             authIndicator.allocate(actorBox);
+        } else if (authIndicator) {
+            this._allocateHidden(authIndicator, actorBox);
         }
 
         const bottomButtons = this._dialog._bottomButtonGroup;
         if (bottomButtons?.visible) {
-            const [, , natWidth, natHeight] = bottomButtons.get_preferred_size();
+            const [, natHeight] = bottomButtons.get_preferred_height(-1);
+            const [, natWidth] = bottomButtons.get_preferred_width(-1);
             const rtl = bottomButtons.get_text_direction() === Clutter.TextDirection.RTL;
             actorBox.x1 = rtl ? 0 : screenWidth - natWidth;
             actorBox.y1 = screenHeight - natHeight;
             actorBox.x2 = actorBox.x1 + natWidth;
             actorBox.y2 = screenHeight;
             bottomButtons.allocate(actorBox);
+        } else if (bottomButtons) {
+            this._allocateHidden(bottomButtons, actorBox);
         }
     }
 
@@ -123,11 +141,23 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         if (!actor)
             return;
 
-        const [, , natWidth, natHeight] = actor.get_preferred_size();
+        const [, natHeight] = actor.get_preferred_height(-1);
+        const [, natWidth] = actor.get_preferred_width(-1);
         actorBox.x1 = Math.floor((screenWidth - natWidth) / 2);
         actorBox.y1 = y;
         actorBox.x2 = actorBox.x1 + natWidth;
         actorBox.y2 = y + natHeight;
+        actor.allocate(actorBox);
+    }
+
+    _allocateHidden(actor, actorBox) {
+        if (!actor)
+            return;
+
+        actorBox.x1 = 0;
+        actorBox.y1 = 0;
+        actorBox.x2 = 0;
+        actorBox.y2 = 0;
         actor.allocate(actorBox);
     }
 });

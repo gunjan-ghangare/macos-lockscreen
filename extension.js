@@ -82,6 +82,7 @@ export default class MacOSLockScreenExtension extends Extension {
             return function (...args) {
                 originalMethod.apply(this, args);
                 manager.onPromptShown(this);
+                manager.snapPrompt(this, true);
             };
         });
 
@@ -89,6 +90,7 @@ export default class MacOSLockScreenExtension extends Extension {
             return function (...args) {
                 originalMethod.apply(this, args);
                 manager.onClockShown(this);
+                manager.snapPrompt(this, false);
             };
         });
 

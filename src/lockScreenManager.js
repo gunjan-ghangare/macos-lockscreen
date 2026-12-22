@@ -64,6 +64,7 @@ export class LockScreenManager {
         this._authStyler = new AuthStyler();
         this._settingsId = 0;
         this._dialogDestroyId = 0;
+        this._promptVisible = false;
     }
 
     getDialog() {
@@ -159,9 +160,13 @@ export class LockScreenManager {
 
             try {
                 if (dialog._authPrompt?._userWell) {
+                    dialog._authPrompt._userWell.set_height(-1);
                     dialog._authPrompt._userWell.show();
                     dialog._authPrompt._userWell.opacity = 255;
                 }
+                dialog._authPrompt?.cancelButton?.show();
+                dialog._authPrompt?._capsLockWarningLabel?.show();
+                dialog._authPrompt?._message?.show();
             } catch {
                 // Ignore destroyed actors.
             }
@@ -202,7 +207,8 @@ export class LockScreenManager {
         if (dialog._authPrompt)
             this._authStyler.apply(dialog._authPrompt);
 
-        this._syncPromptState(dialog, true);
+        this._syncPromptState(dialog, false);
+        this._focusPassword(dialog);
         dialog.queue_relayout();
     }
 
@@ -210,7 +216,7 @@ export class LockScreenManager {
         if (!dialog?._macosLockScreen)
             return;
 
-        this._syncPromptState(dialog, true);
+        this._syncPromptState(dialog, false);
         dialog.queue_relayout();
     }
 
@@ -224,16 +230,21 @@ export class LockScreenManager {
         }
 
         const promptVisible = progress > 0.01;
-        this._userBlock?.setPromptVisible(promptVisible, false);
-        this._setEscHintVisible(promptVisible, progress);
-
         if (dialog._promptBox) {
-            dialog._promptBox.opacity = Math.round(255 * progress);
+            dialog._promptBox.opacity = Math.round(255 * Math.max(progress, promptVisible ? 1 : 0));
             dialog._promptBox.translation_y = 0;
             dialog._promptBox.scale_x = 1;
             dialog._promptBox.scale_y = 1;
         }
 
+        if (promptVisible === this._promptVisible)
+            return;
+
+        this._promptVisible = promptVisible;
+        this._userBlock?.setPromptVisible(promptVisible, false);
+        this._setEscHintVisible(promptVisible, promptVisible ? 1 : 0, false);
+        if (promptVisible)
+            this._focusPassword(dialog);
         dialog.queue_relayout();
     }
 
@@ -311,12 +322,13 @@ export class LockScreenManager {
         dialog.queue_relayout();
     }
 
-    _syncPromptState(dialog, animate) {
+    _syncPromptState(dialog, _animate) {
         const promptVisible = Boolean(dialog._promptBox?.visible) &&
             (dialog._adjustment?.value ?? (dialog._activePage === dialog._promptBox ? 1 : 0)) > 0.01;
 
-        this._userBlock?.setPromptVisible(promptVisible, animate);
-        this._setEscHintVisible(promptVisible, promptVisible ? 1 : 0, animate);
+        this._promptVisible = promptVisible;
+        this._userBlock?.setPromptVisible(promptVisible, false);
+        this._setEscHintVisible(promptVisible, promptVisible ? 1 : 0, false);
 
         if (dialog._clock) {
             dialog._clock.hide();
@@ -324,26 +336,50 @@ export class LockScreenManager {
         }
 
         if (dialog._promptBox) {
+            dialog._promptBox.opacity = promptVisible ? 255 : 0;
             dialog._promptBox.translation_y = 0;
             dialog._promptBox.scale_x = 1;
             dialog._promptBox.scale_y = 1;
         }
     }
 
-    _setEscHintVisible(visible, progress = visible ? 1 : 0, animate = true) {
+    _setEscHintVisible(visible, progress = visible ? 1 : 0, _animate = false) {
         if (!this._escHint)
             return;
 
-        const opacity = Math.round(255 * (visible ? progress : 0));
-        if (!animate) {
-            this._escHint.opacity = opacity;
-            return;
-        }
+        this._escHint.remove_all_transitions();
+        this._escHint.visible = visible;
+        this._escHint.opacity = Math.round(255 * (visible ? progress : 0));
+    }
 
-        this._escHint.ease({
-            opacity,
-            duration: 220,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
+    _focusPassword(dialog) {
+        const entry = dialog._authPrompt?._entry;
+        if (!entry)
+            return;
+
+        try {
+            entry.grab_key_focus();
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to focus the password entry');
+        }
+    }
+
+    snapPrompt(dialog, showPrompt) {
+        if (!dialog?._macosLockScreen || !dialog._adjustment)
+            return;
+
+        dialog._adjustment.remove_transition('value');
+        dialog._adjustment.value = showPrompt ? 1 : 0;
+        this._syncPromptState(dialog, false);
+        if (showPrompt) {
+            this._focusPassword(dialog);
+        } else {
+            try {
+                dialog._maybeDestroyAuthPrompt?.();
+            } catch (e) {
+                logError(e, 'macOS Lock Screen: failed to release the auth prompt');
+            }
+        }
+        dialog.queue_relayout();
     }
 }

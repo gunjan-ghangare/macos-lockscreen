@@ -42,6 +42,11 @@ check-css:
 assert css.count("{")==css.count("}"), "unbalanced CSS braces"; \
 assert "backdrop-filter" not in css; \
 assert "Shell.BlurEffect" not in css; \
+assert "background-position" not in css; \
+assert "font-feature-settings" not in css; \
+import re; \
+families=re.findall(r"font-family:\\s*([^;]+);", css); \
+assert all("," not in fam for fam in families), families; \
 print("stylesheet.css: ok")'
 
 check: check-metadata check-schema check-syntax check-css
