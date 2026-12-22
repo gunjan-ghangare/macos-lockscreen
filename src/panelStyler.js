@@ -11,8 +11,6 @@ const HIDDEN_LOCK_ROLES = ['a11y', 'dwellClick'];
 export class PanelStyler {
     constructor(settings) {
         this._settings = settings;
-        this._sessionModeId = 0;
-        this._settingsId = 0;
         this._hiddenRoles = [];
         this._leftVisible = true;
         this._centerVisible = true;
@@ -21,22 +19,25 @@ export class PanelStyler {
     }
 
     enable() {
-        this._sessionModeId = Main.sessionMode.connect('updated', () => this.sync());
-        this._settingsId = this._settings.connect(
+        Main.sessionMode.connectObject('updated', () => this.sync(), this);
+        this._settings.connectObject(
             `changed::${SETTINGS_KEYS.showStatusItems}`,
-            () => this.sync()
+            () => this.sync(),
+            this
         );
         this.sync();
     }
 
     disable() {
-        if (this._sessionModeId) {
-            Main.sessionMode.disconnect(this._sessionModeId);
-            this._sessionModeId = 0;
+        try {
+            Main.sessionMode.disconnectObject(this);
+        } catch {
+            // Session mode may already be gone.
         }
-        if (this._settingsId) {
-            this._settings.disconnect(this._settingsId);
-            this._settingsId = 0;
+        try {
+            this._settings.disconnectObject(this);
+        } catch {
+            // Settings object may already be gone.
         }
         this._restore();
     }

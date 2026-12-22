@@ -64,9 +64,9 @@ export default class MacOSLockScreenExtension extends Extension {
             };
         });
 
-        this._injectionManager.overrideMethod(proto, '_updateBackgroundEffects', originalMethod => {
+        // Never re-apply GNOME's lock-screen blur radius on Intel GPUs.
+        this._injectionManager.overrideMethod(proto, '_updateBackgroundEffects', _originalMethod => {
             return function () {
-                originalMethod.call(this);
                 stripLockScreenBlur(this);
             };
         });
@@ -74,23 +74,30 @@ export default class MacOSLockScreenExtension extends Extension {
         this._injectionManager.overrideMethod(proto, '_ensureAuthPrompt', originalMethod => {
             return function (...args) {
                 originalMethod.apply(this, args);
-                manager.onPromptShown(this);
+                manager.onAuthPromptReady(this);
             };
         });
 
         this._injectionManager.overrideMethod(proto, '_showPrompt', originalMethod => {
             return function (...args) {
+                // GNOME calls _ensureAuthPrompt() on every _showPrompt(), and
+                // that resets AuthPrompt / re-grabs focus. Ignore repeats once
+                // the prompt page is already active.
+                if (this._macosLockScreen && this._activePage === this._promptBox)
+                    return;
+
                 originalMethod.apply(this, args);
                 manager.onPromptShown(this);
-                manager.snapPrompt(this, true);
             };
         });
 
         this._injectionManager.overrideMethod(proto, '_showClock', originalMethod => {
             return function (...args) {
+                const leavingPrompt = this._activePage === this._promptBox ||
+                    manager.isPasswordVisible();
                 originalMethod.apply(this, args);
-                manager.onClockShown(this);
-                manager.snapPrompt(this, false);
+                if (leavingPrompt)
+                    manager.onClockShown(this);
             };
         });
 
@@ -131,7 +138,9 @@ export default class MacOSLockScreenExtension extends Extension {
             return function (question) {
                 originalMethod.call(this, question);
                 const normalized = (question ?? '').replace(/[:：]\s*$/, '').trim();
-                if (this._entry && (normalized === 'Password' || normalized === _('Password')))
+                if (this._entry &&
+                    (normalized === 'Password' || normalized === _('Password')) &&
+                    this._entry.hint_text !== PASSWORD_HINT)
                     this._entry.hint_text = PASSWORD_HINT;
             };
         });

@@ -1,5 +1,7 @@
 /* macos-lockscreen@gunjan-ghangare
  * Decorates GNOME Shell 51 UnlockDialog instances and restores them on disable.
+ * Prompt show/hide is a guarded state machine: focus is taken once, layout
+ * stays fixed, and only opacity / translation_y animate.
  */
 
 import Clutter from 'gi://Clutter';
@@ -9,7 +11,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {AuthStyler} from './authStyler.js';
 import {MacOSLockClock} from './clockWidget.js';
-import {DIALOG_CLASS, ESC_HINT} from './constants.js';
+import {
+    CROSSFADE_MS,
+    DIALOG_CLASS,
+    ESC_HINT,
+    PROMPT_SLIDE_PX,
+} from './constants.js';
 import {MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
 
@@ -32,20 +39,42 @@ function findMainBox(dialog) {
     return children.length > 1 ? children[children.length - 1] : null;
 }
 
+function useMotion() {
+    try {
+        const {reducedMotion} = St.Settings.get();
+        return reducedMotion !== St.ReducedMotion.REDUCE;
+    } catch {
+        return true;
+    }
+}
+
+function isBlurEffect(effect) {
+    if (!effect)
+        return false;
+
+    const name = effect.name ?? '';
+    if (name === 'blur')
+        return true;
+
+    const typeName = effect.constructor?.$gtype?.name ?? effect.constructor?.name ?? '';
+    return typeName.includes('Blur');
+}
+
 export function stripLockScreenBlur(dialog) {
     if (!dialog?._backgroundGroup)
         return;
 
     for (const widget of dialog._backgroundGroup) {
         try {
-            const effect = widget.get_effect('blur');
-            if (!effect)
-                continue;
-            effect.set({
-                radius: 0,
-                brightness: 1.0,
-            });
-            widget.remove_effect(effect);
+            const named = widget.get_effect('blur');
+            if (named)
+                widget.remove_effect(named);
+
+            const effects = widget.get_effects?.() ?? [];
+            for (const effect of [...effects]) {
+                if (isBlurEffect(effect))
+                    widget.remove_effect(effect);
+            }
         } catch (e) {
             logError(e, 'macOS Lock Screen: failed to remove lock screen blur');
         }
@@ -62,24 +91,28 @@ export class LockScreenManager {
         this._escHint = null;
         this._originalLayout = null;
         this._authStyler = new AuthStyler();
-        this._settingsId = 0;
-        this._dialogDestroyId = 0;
-        this._promptVisible = false;
+        this._isPasswordVisible = false;
+        this._focusedOnce = false;
     }
 
     getDialog() {
         return this._dialog;
     }
 
+    isPasswordVisible() {
+        return this._isPasswordVisible;
+    }
+
     enable() {
-        this._settingsId = this._settings.connect('changed', () => this.refresh());
+        this._settings.connectObject('changed', () => this.refresh(), this);
         this.attachExistingDialog();
     }
 
     disable() {
-        if (this._settingsId) {
-            this._settings.disconnect(this._settingsId);
-            this._settingsId = 0;
+        try {
+            this._settings.disconnectObject(this);
+        } catch {
+            // Settings object may already be gone.
         }
 
         this.undecorateDialog(this._dialog ?? Main.screenShield?._dialog ?? null);
@@ -118,13 +151,10 @@ export class LockScreenManager {
         const state = dialog._macosLockScreen;
         this._authStyler.reset();
 
-        if (this._dialogDestroyId && dialog === this._dialog) {
-            try {
-                dialog.disconnect(this._dialogDestroyId);
-            } catch {
-                // Dialog may already be destroyed.
-            }
-            this._dialogDestroyId = 0;
+        try {
+            dialog.disconnectObject(this);
+        } catch {
+            // Dialog may already be destroyed; never disconnect stale IDs.
         }
 
         if (state) {
@@ -180,14 +210,8 @@ export class LockScreenManager {
             logError(e, 'macOS Lock Screen: failed to restore lock screen backgrounds');
         }
 
-        if (this._dialog === dialog) {
-            this._dialog = null;
-            this._mainBox = null;
-            this._clock = null;
-            this._userBlock = null;
-            this._escHint = null;
-            this._originalLayout = null;
-        }
+        if (this._dialog === dialog)
+            this._clearDialogRefs();
     }
 
     refresh() {
@@ -196,56 +220,50 @@ export class LockScreenManager {
 
         this._clock?.applySettings();
         this._userBlock?.syncSettings();
-        this._syncPromptState(this._dialog, false);
-        this._dialog.queue_relayout();
+        this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
+    }
+
+    onAuthPromptReady(dialog) {
+        if (!dialog?._macosLockScreen)
+            return;
+
+        if (dialog._authPrompt)
+            this._authStyler.apply(dialog._authPrompt);
     }
 
     onPromptShown(dialog) {
         if (!dialog?._macosLockScreen)
             return;
 
-        if (dialog._authPrompt)
-            this._authStyler.apply(dialog._authPrompt);
-
-        this._syncPromptState(dialog, false);
-        this._focusPassword(dialog);
-        dialog.queue_relayout();
+        this.onAuthPromptReady(dialog);
+        this._replacePromptEase(dialog, true);
+        this._enterPasswordState(dialog);
     }
 
     onClockShown(dialog) {
         if (!dialog?._macosLockScreen)
             return;
 
-        this._syncPromptState(dialog, false);
-        dialog.queue_relayout();
+        // Keep password state until the fade finishes so hide frames cannot
+        // re-enter the prompt or grab focus again.
+        this._replacePromptEase(dialog, false);
     }
 
     onTransition(dialog, progress) {
         if (!dialog?._macosLockScreen)
             return;
 
-        if (dialog._clock) {
-            dialog._clock.hide();
-            dialog._clock.opacity = 0;
-        }
+        this._applyPromptChrome(dialog, progress);
 
-        const promptVisible = progress > 0.01;
-        if (dialog._promptBox) {
-            dialog._promptBox.opacity = Math.round(255 * Math.max(progress, promptVisible ? 1 : 0));
-            dialog._promptBox.translation_y = 0;
-            dialog._promptBox.scale_x = 1;
-            dialog._promptBox.scale_y = 1;
-        }
-
-        if (promptVisible === this._promptVisible)
+        if (progress <= 0) {
+            this._leavePasswordState();
             return;
+        }
 
-        this._promptVisible = promptVisible;
-        this._userBlock?.setPromptVisible(promptVisible, false);
-        this._setEscHintVisible(promptVisible, promptVisible ? 1 : 0, false);
-        if (promptVisible)
-            this._focusPassword(dialog);
-        dialog.queue_relayout();
+        // Swipe-to-unlock never goes through _showPrompt(); focus once the
+        // prompt page is fully active. Hide frames keep _activePage on clock.
+        if (progress >= 0.999 && dialog._activePage === dialog._promptBox)
+            this._enterPasswordState(dialog);
     }
 
     onAuthFailed(dialog) {
@@ -270,6 +288,8 @@ export class LockScreenManager {
 
         const clock = new MacOSLockClock(this._settings);
         const userBlock = new MacOSUserBlock(this._settings, () => {
+            if (this._isPasswordVisible)
+                return;
             try {
                 dialog._showPrompt();
             } catch (e) {
@@ -281,6 +301,7 @@ export class LockScreenManager {
             text: ESC_HINT,
             x_align: Clutter.ActorAlign.CENTER,
             opacity: 0,
+            reactive: false,
         });
 
         mainBox.add_child(clock);
@@ -303,83 +324,135 @@ export class LockScreenManager {
         this._userBlock = userBlock;
         this._escHint = escHint;
         this._originalLayout = originalLayout;
+        this._isPasswordVisible = false;
+        this._focusedOnce = false;
 
-        this._dialogDestroyId = dialog.connect('destroy', () => {
-            this._authStyler.reset();
-            this._dialog = null;
-            this._mainBox = null;
-            this._clock = null;
-            this._userBlock = null;
-            this._escHint = null;
-            this._originalLayout = null;
-            this._dialogDestroyId = 0;
-        });
+        dialog.connectObject('destroy', () => this._onDialogDestroy(dialog), this);
 
         if (dialog._authPrompt)
             this._authStyler.apply(dialog._authPrompt);
 
-        this._syncPromptState(dialog, false);
-        dialog.queue_relayout();
+        this._applyPromptChrome(dialog, dialog._adjustment?.value ?? 0);
+        this._userBlock.setPromptVisible(false);
     }
 
-    _syncPromptState(dialog, _animate) {
-        const promptVisible = Boolean(dialog._promptBox?.visible) &&
-            (dialog._adjustment?.value ?? (dialog._activePage === dialog._promptBox ? 1 : 0)) > 0.01;
+    _onDialogDestroy(dialog) {
+        // The dialog is already destroying: drop references without disconnecting.
+        this._authStyler.reset();
+        if (this._dialog === dialog)
+            this._clearDialogRefs();
+    }
 
-        this._promptVisible = promptVisible;
-        this._userBlock?.setPromptVisible(promptVisible, false);
-        this._setEscHintVisible(promptVisible, promptVisible ? 1 : 0, false);
+    _clearDialogRefs() {
+        this._dialog = null;
+        this._mainBox = null;
+        this._clock = null;
+        this._userBlock = null;
+        this._escHint = null;
+        this._originalLayout = null;
+        this._isPasswordVisible = false;
+        this._focusedOnce = false;
+    }
+
+    _enterPasswordState(dialog) {
+        if (this._isPasswordVisible)
+            return;
+
+        this._isPasswordVisible = true;
+        this._userBlock?.setPromptVisible(true);
+        this._focusPasswordOnce(dialog);
+    }
+
+    _leavePasswordState() {
+        if (!this._isPasswordVisible)
+            return;
+
+        this._isPasswordVisible = false;
+        this._focusedOnce = false;
+        this._userBlock?.setPromptVisible(false);
+    }
+
+    _applyPromptChrome(dialog, progress) {
+        const clamped = Math.max(0, Math.min(1, progress));
 
         if (dialog._clock) {
-            dialog._clock.hide();
+            if (dialog._clock.visible)
+                dialog._clock.hide();
             dialog._clock.opacity = 0;
         }
 
         if (dialog._promptBox) {
-            dialog._promptBox.opacity = promptVisible ? 255 : 0;
-            dialog._promptBox.translation_y = 0;
+            dialog._promptBox.opacity = Math.round(255 * clamped);
+            dialog._promptBox.translation_y = PROMPT_SLIDE_PX * (1 - clamped);
             dialog._promptBox.scale_x = 1;
             dialog._promptBox.scale_y = 1;
         }
+
+        this._userBlock?.setIdleHintOpacity(Math.round(255 * (1 - clamped)));
+
+        if (this._escHint)
+            this._escHint.opacity = Math.round(255 * clamped);
     }
 
-    _setEscHintVisible(visible, progress = visible ? 1 : 0, _animate = false) {
-        if (!this._escHint)
+    _focusPasswordOnce(dialog) {
+        if (this._focusedOnce)
             return;
 
-        this._escHint.remove_all_transitions();
-        this._escHint.visible = visible;
-        this._escHint.opacity = Math.round(255 * (visible ? progress : 0));
-    }
-
-    _focusPassword(dialog) {
         const entry = dialog._authPrompt?._entry;
         if (!entry)
             return;
 
+        this._focusedOnce = true;
+
         try {
+            const focus = global.stage.key_focus;
+            if (focus === entry || entry.has_key_focus?.())
+                return;
             entry.grab_key_focus();
         } catch (e) {
+            this._focusedOnce = false;
             logError(e, 'macOS Lock Screen: failed to focus the password entry');
         }
     }
 
-    snapPrompt(dialog, showPrompt) {
-        if (!dialog?._macosLockScreen || !dialog._adjustment)
+    _replacePromptEase(dialog, showPrompt) {
+        if (!dialog?._adjustment)
             return;
 
+        const duration = useMotion() ? CROSSFADE_MS : 0;
         dialog._adjustment.remove_transition('value');
-        dialog._adjustment.value = showPrompt ? 1 : 0;
-        this._syncPromptState(dialog, false);
+
         if (showPrompt) {
-            this._focusPassword(dialog);
-        } else {
+            if (duration === 0) {
+                dialog._adjustment.value = 1;
+                return;
+            }
+
+            dialog._adjustment.ease(1, {
+                duration,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+            return;
+        }
+
+        const releasePrompt = () => {
             try {
                 dialog._maybeDestroyAuthPrompt?.();
             } catch (e) {
                 logError(e, 'macOS Lock Screen: failed to release the auth prompt');
             }
+        };
+
+        if (duration === 0) {
+            dialog._adjustment.value = 0;
+            releasePrompt();
+            return;
         }
-        dialog.queue_relayout();
+
+        dialog._adjustment.ease(0, {
+            duration,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: releasePrompt,
+        });
     }
 }

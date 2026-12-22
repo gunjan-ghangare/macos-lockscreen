@@ -42,6 +42,7 @@ check-css:
 assert css.count("{")==css.count("}"), "unbalanced CSS braces"; \
 assert "backdrop-filter" not in css; \
 assert "Shell.BlurEffect" not in css; \
+assert "text-shadow" not in css; \
 assert "background-position" not in css; \
 assert "font-feature-settings" not in css; \
 import re; \
