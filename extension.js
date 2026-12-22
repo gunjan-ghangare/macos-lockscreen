@@ -1,0 +1,137 @@
+/* macos-lockscreen@gunjan-ghangare
+ *
+ * GNOME Shell 51 extension that restyles the in-session lock screen to match
+ * a macOS Sonoma/Sequoia lock screen. Session modes include unlock-dialog so
+ * the extension stays active while the screen is locked.
+ */
+
+import {Extension, InjectionManager, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as AuthPromptModule from 'resource:///org/gnome/shell/gdm/authPrompt.js';
+import * as ScreenShieldModule from 'resource:///org/gnome/shell/ui/screenShield.js';
+import * as UnlockDialogModule from 'resource:///org/gnome/shell/ui/unlockDialog.js';
+
+import {PASSWORD_HINT} from './src/constants.js';
+import {LockScreenManager, stripLockScreenBlur} from './src/lockScreenManager.js';
+import {PanelStyler} from './src/panelStyler.js';
+
+export default class MacOSLockScreenExtension extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._injectionManager = new InjectionManager();
+        this._manager = new LockScreenManager(this._settings);
+        this._panelStyler = new PanelStyler(this._settings);
+
+        this._patchUnlockDialog();
+        this._patchScreenShield();
+        this._patchAuthPrompt();
+
+        this._manager.enable();
+        this._panelStyler.enable();
+    }
+
+    disable() {
+        // unlock-dialog session mode: restore GNOME's lock screen, blur,
+        // panel chrome, and every patched prototype before leaving.
+        this._panelStyler?.disable();
+        this._panelStyler = null;
+
+        // Restore patched prototypes before rebuilding lock screen backgrounds
+        // so GNOME's original blur path is available again.
+        this._injectionManager?.clear();
+        this._injectionManager = null;
+
+        this._manager?.disable();
+        this._manager = null;
+
+        this._settings = null;
+    }
+
+    _patchUnlockDialog() {
+        const manager = this._manager;
+        const proto = UnlockDialogModule.UnlockDialog.prototype;
+
+        this._injectionManager.overrideMethod(proto, '_init', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                manager.decorateDialog(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_createBackground', originalMethod => {
+            return function (monitorIndex) {
+                originalMethod.call(this, monitorIndex);
+                stripLockScreenBlur(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_updateBackgroundEffects', originalMethod => {
+            return function () {
+                originalMethod.call(this);
+                stripLockScreenBlur(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_ensureAuthPrompt', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                manager.onPromptShown(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_showPrompt', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                manager.onPromptShown(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_showClock', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                manager.onClockShown(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_setTransitionProgress', originalMethod => {
+            return function (progress) {
+                originalMethod.call(this, progress);
+                manager.onTransition(this, progress);
+            };
+        });
+    }
+
+    _patchScreenShield() {
+        const manager = this._manager;
+        const proto = ScreenShieldModule.ScreenShield.prototype;
+
+        this._injectionManager.overrideMethod(proto, '_ensureUnlockDialog', originalMethod => {
+            return function (...args) {
+                const result = originalMethod.apply(this, args);
+                if (this._dialog)
+                    manager.decorateDialog(this._dialog);
+                return result;
+            };
+        });
+    }
+
+    _patchAuthPrompt() {
+        const manager = this._manager;
+        const proto = AuthPromptModule.AuthPrompt.prototype;
+
+        this._injectionManager.overrideMethod(proto, '_onVerificationFailed', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                manager.onAuthFailed(manager.getDialog());
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, 'setQuestion', originalMethod => {
+            return function (question) {
+                originalMethod.call(this, question);
+                const normalized = (question ?? '').replace(/[:：]\s*$/, '').trim();
+                if (this._entry && (normalized === 'Password' || normalized === _('Password')))
+                    this._entry.hint_text = PASSWORD_HINT;
+            };
+        });
+    }
+}

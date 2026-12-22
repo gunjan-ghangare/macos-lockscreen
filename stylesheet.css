@@ -1,0 +1,224 @@
+/* macos-lockscreen@gunjan-ghangare
+ * Flat translucency only: no live backdrop blur or fragment shaders.
+ */
+
+.unlock-dialog.macos-lockscreen-dialog .unlock-dialog-clock {
+  opacity: 0;
+}
+
+.macos-lockscreen-clock-block {
+  spacing: 6px;
+}
+
+.macos-lockscreen-date {
+  color: rgba(255, 255, 255, 0.92);
+  font-family: "SF Pro Text", "SF Pro Display", "Inter", "Cantarell", "Noto Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+
+.macos-lockscreen-time-row {
+  spacing: 10px;
+}
+
+.macos-lockscreen-time {
+  color: rgba(255, 255, 255, 0.96);
+  font-family: "SF Pro Display", "SF Pro Text", "Inter", "Cantarell", "Noto Sans", sans-serif;
+  font-size: 108px;
+  font-feature-settings: "tnum";
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.28);
+}
+
+.macos-lockscreen-colon {
+  spacing: 16px;
+  padding: 18px 2px 0 2px;
+}
+
+.macos-lockscreen-colon-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.macos-lockscreen-user-block {
+  spacing: 6px;
+}
+
+.macos-lockscreen-avatar-bin {
+  margin-bottom: 4px;
+}
+
+.macos-lockscreen-avatar {
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.macos-lockscreen-avatar-fallback {
+  background-color: #5e81a8;
+}
+
+.macos-lockscreen-monogram {
+  color: #ffffff;
+  font-family: "SF Pro Text", "Inter", "Cantarell", "Noto Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.macos-lockscreen-badge {
+  background-color: #ff9f0a;
+  border-radius: 999px;
+  border: 1.5px solid rgba(20, 28, 38, 0.55);
+  margin: 0 1px 1px 0;
+}
+
+.macos-lockscreen-badge-check {
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.macos-lockscreen-username {
+  color: #ffffff;
+  font-family: "SF Pro Text", "Inter", "Cantarell", "Noto Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  padding-top: 4px;
+}
+
+.macos-lockscreen-idle-hint,
+.macos-lockscreen-esc-hint {
+  color: rgba(255, 255, 255, 0.62);
+  font-family: "SF Pro Text", "Inter", "Cantarell", "Noto Sans", sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: center;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+
+.macos-lockscreen-auth {
+  spacing: 8px;
+}
+
+.macos-lockscreen-auth .user-widget,
+.macos-lockscreen-auth .login-dialog-button.cancel-button {
+  opacity: 0;
+}
+
+.macos-lockscreen-password-pill {
+  background-color: rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  padding: 3px 4px 3px 14px;
+  min-width: 228px;
+  min-height: 32px;
+  spacing: 6px;
+}
+
+.macos-lockscreen-password-entry {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  color: #ffffff;
+  caret-color: #ffffff;
+  padding: 4px 0;
+  min-height: 24px;
+  font-size: 13px;
+}
+
+.macos-lockscreen-password-entry:focus {
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.macos-lockscreen-password-entry StLabel.hint-text {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.macos-lockscreen-caps-icon {
+  color: rgba(255, 255, 255, 0.88);
+  icon-size: 14px;
+  padding: 0 28px 0 2px;
+}
+
+.macos-lockscreen-auth .caps-lock-warning-label {
+  color: rgba(255, 255, 255, 0.0);
+  height: 0;
+}
+
+.macos-lockscreen-caps-fallback {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+}
+
+.macos-lockscreen-submit {
+  background-color: rgba(255, 255, 255, 0.22);
+  border: none;
+  border-radius: 999px;
+  color: #ffffff;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  margin: 2px;
+}
+
+.macos-lockscreen-submit:hover,
+.macos-lockscreen-submit:focus {
+  background-color: rgba(255, 255, 255, 0.34);
+}
+
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-message {
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+
+.unlock-dialog.macos-lockscreen-dialog .switch-user-button,
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-button {
+  color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .macos-lockscreen-submit {
+  background-color: rgba(255, 255, 255, 0.22);
+  border: none;
+  border-radius: 999px;
+  color: #ffffff;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  margin: 2px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .unlock-dialog-notification-source,
+.unlock-dialog.macos-lockscreen-dialog .notification {
+  background-color: rgba(20, 24, 32, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  color: #ffffff;
+}
+
+#panel.macos-lockscreen-panel,
+#panel.unlock-screen.macos-lockscreen-panel {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+#panel.macos-lockscreen-panel .panel-button,
+#panel.unlock-screen.macos-lockscreen-panel .panel-button {
+  color: #ffffff;
+}
+
+#panel.macos-lockscreen-panel .system-status-icon,
+#panel.unlock-screen.macos-lockscreen-panel .system-status-icon {
+  color: #ffffff;
+}
