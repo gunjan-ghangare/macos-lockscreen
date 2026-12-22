@@ -107,6 +107,32 @@ export default class MacOSLockScreenExtension extends Extension {
                 manager.onTransition(this, progress);
             };
         });
+
+        // Keep GNOME's SwipeTracker in charge of swipe begin/update/end.
+        // Only record that a swipe is active so tap/key eases do not cancel it.
+        this._injectionManager.overrideMethod(proto, '_swipeBegin', originalMethod => {
+            return function (tracker, monitor) {
+                originalMethod.call(this, tracker, monitor);
+                if (!this._macosLockScreen)
+                    return;
+
+                manager.onSwipeBegin(monitor);
+                // GNOME confirms the swipe with _stack.height. After restyle
+                // the stack is only the password pill, so restore a full-page
+                // distance for touch/pan without changing snap behaviour.
+                if (manager.isSwipeActive() && this._swipeTracker) {
+                    const distance = Math.max(this.height || 0, global.screen_height || 0, 300);
+                    this._swipeTracker.distance = distance;
+                }
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_swipeEnd', originalMethod => {
+            return function (tracker, duration, endProgress) {
+                originalMethod.call(this, tracker, duration, endProgress);
+                manager.onSwipeEnd(this, endProgress);
+            };
+        });
     }
 
     _patchScreenShield() {

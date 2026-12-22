@@ -1,6 +1,5 @@
 /* macos-lockscreen@gunjan-ghangare
- * Lower-center user avatar, logged-in badge, display name, and helper text.
- * The idle hint stays mapped so showing the password pill never changes height.
+ * Lower-center user avatar, logged-in badge, and display name.
  */
 
 import AccountsService from 'gi://AccountsService';
@@ -12,7 +11,6 @@ import St from 'gi://St';
 import {
     AVATAR_SIZE,
     BADGE_SIZE,
-    IDLE_HINT,
     SETTINGS_KEYS,
 } from './constants.js';
 
@@ -94,13 +92,6 @@ class MacOSUserBlock extends St.BoxLayout {
         });
         this.add_child(this._nameLabel);
 
-        this._idleHint = new St.Label({
-            style_class: 'macos-lockscreen-idle-hint',
-            text: IDLE_HINT,
-            x_align: Clutter.ActorAlign.CENTER,
-        });
-        this.add_child(this._idleHint);
-
         const clickGesture = new Clutter.ClickGesture();
         clickGesture.connectObject('recognize', () => this._activate(), this);
         this.add_action(clickGesture);
@@ -133,11 +124,6 @@ class MacOSUserBlock extends St.BoxLayout {
         this._promptVisible = visible;
         this.reactive = !visible;
         this.can_focus = !visible;
-    }
-
-    setIdleHintOpacity(opacity) {
-        if (this._idleHint.opacity !== opacity)
-            this._idleHint.opacity = opacity;
     }
 
     syncSettings() {

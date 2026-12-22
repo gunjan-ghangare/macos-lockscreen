@@ -100,8 +100,39 @@
   text-align: center;
 }
 
-.macos-lockscreen-auth {
+.macos-lockscreen-auth,
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-prompt-layout {
   spacing: 0px;
+  padding: 0px;
+  margin: 0px;
+  margin-top: 0px;
+  width: 220px;
+  min-width: 220px;
+  max-width: 220px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-input-well {
+  spacing: 0px;
+  padding: 0px;
+  margin: 0px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-button-box {
+  height: 40px;
+  spacing: 0px;
+  padding: 0px;
+  margin: 0px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-prompt-entry-area {
+  margin: 0px;
+  padding: 0px;
+}
+
+.unlock-dialog.macos-lockscreen-dialog .login-dialog-message {
+  min-height: 0px;
+  padding: 0px;
+  margin: 0px;
 }
 
 .macos-lockscreen-auth .user-widget,
@@ -114,6 +145,7 @@
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 999px;
   padding: 3px 4px 3px 14px;
+  margin: 0px;
   width: 220px;
   min-width: 210px;
   max-width: 230px;

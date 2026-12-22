@@ -15,9 +15,10 @@ import {
     CROSSFADE_MS,
     DIALOG_CLASS,
     ESC_HINT,
+    IDLE_HINT,
     PROMPT_SLIDE_PX,
 } from './constants.js';
-import {MacOSUnlockLayout} from './unlockLayout.js';
+import {MacOSStackLayout, MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
 
 function findMainBox(dialog) {
@@ -88,11 +89,14 @@ export class LockScreenManager {
         this._mainBox = null;
         this._clock = null;
         this._userBlock = null;
+        this._idleHint = null;
         this._escHint = null;
         this._originalLayout = null;
+        this._originalStackLayout = null;
         this._authStyler = new AuthStyler();
         this._isPasswordVisible = false;
         this._focusedOnce = false;
+        this._swipeActive = false;
     }
 
     getDialog() {
@@ -101,6 +105,10 @@ export class LockScreenManager {
 
     isPasswordVisible() {
         return this._isPasswordVisible;
+    }
+
+    isSwipeActive() {
+        return this._swipeActive;
     }
 
     enable() {
@@ -180,7 +188,21 @@ export class LockScreenManager {
                 logError(e, 'macOS Lock Screen: failed to restore the unlock dialog layout');
             }
 
-            for (const actor of [state.clock, state.userBlock, state.escHint]) {
+            try {
+                if (dialog._stack && state.originalStackLayout)
+                    dialog._stack.layout_manager = state.originalStackLayout;
+            } catch (e) {
+                logError(e, 'macOS Lock Screen: failed to restore the unlock dialog stack layout');
+            }
+
+            try {
+                if (dialog._promptBox)
+                    dialog._promptBox.clip_to_allocation = false;
+            } catch {
+                // Ignore destroyed actors.
+            }
+
+            for (const actor of [state.clock, state.userBlock, state.idleHint, state.escHint]) {
                 try {
                     actor?.destroy();
                 } catch {
@@ -227,8 +249,11 @@ export class LockScreenManager {
         if (!dialog?._macosLockScreen)
             return;
 
-        if (dialog._authPrompt)
+        if (dialog._authPrompt) {
             this._authStyler.apply(dialog._authPrompt);
+            if (dialog._promptBox)
+                dialog._promptBox.clip_to_allocation = true;
+        }
     }
 
     onPromptShown(dialog) {
@@ -236,7 +261,8 @@ export class LockScreenManager {
             return;
 
         this.onAuthPromptReady(dialog);
-        this._replacePromptEase(dialog, true);
+        if (!this._swipeActive)
+            this._replacePromptEase(dialog, true);
         this._enterPasswordState(dialog);
     }
 
@@ -245,8 +271,9 @@ export class LockScreenManager {
             return;
 
         // Keep password state until the fade finishes so hide frames cannot
-        // re-enter the prompt or grab focus again.
-        this._replacePromptEase(dialog, false);
+        // re-enter the prompt or grab focus again. Leave swipe settles alone.
+        if (!this._swipeActive)
+            this._replacePromptEase(dialog, false);
     }
 
     onTransition(dialog, progress) {
@@ -263,6 +290,21 @@ export class LockScreenManager {
         // Swipe-to-unlock never goes through _showPrompt(); focus once the
         // prompt page is fully active. Hide frames keep _activePage on clock.
         if (progress >= 0.999 && dialog._activePage === dialog._promptBox)
+            this._enterPasswordState(dialog);
+    }
+
+    onSwipeBegin(monitor) {
+        if (monitor !== Main.layoutManager.primaryIndex)
+            return;
+        this._swipeActive = true;
+    }
+
+    onSwipeEnd(dialog, endProgress) {
+        this._swipeActive = false;
+        if (!dialog?._macosLockScreen)
+            return;
+
+        if (endProgress)
             this._enterPasswordState(dialog);
     }
 
@@ -296,6 +338,13 @@ export class LockScreenManager {
                 logError(e, 'macOS Lock Screen: failed to open the password prompt');
             }
         });
+        const idleHint = new St.Label({
+            style_class: 'macos-lockscreen-idle-hint',
+            text: IDLE_HINT,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            reactive: false,
+        });
         const escHint = new St.Label({
             style_class: 'macos-lockscreen-esc-hint',
             text: ESC_HINT,
@@ -306,31 +355,49 @@ export class LockScreenManager {
 
         mainBox.add_child(clock);
         mainBox.add_child(userBlock);
+        mainBox.add_child(idleHint);
         mainBox.add_child(escHint);
 
         const originalLayout = mainBox.layout_manager;
+        const originalStackLayout = dialog._stack?.layout_manager ?? null;
         dialog._macosLockScreen = {
             mainBox,
             clock,
             userBlock,
+            idleHint,
             escHint,
             originalLayout,
+            originalStackLayout,
+            pillBox: null,
         };
-        mainBox.layout_manager = new MacOSUnlockLayout(dialog, clock, userBlock, escHint);
+        mainBox.layout_manager = new MacOSUnlockLayout(
+            dialog, clock, userBlock, idleHint, escHint);
+
+        try {
+            if (dialog._stack)
+                dialog._stack.layout_manager = new MacOSStackLayout(dialog);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: unable to replace the unlock dialog stack layout');
+        }
+        if (dialog._promptBox)
+            dialog._promptBox.clip_to_allocation = true;
 
         this._dialog = dialog;
         this._mainBox = mainBox;
         this._clock = clock;
         this._userBlock = userBlock;
+        this._idleHint = idleHint;
         this._escHint = escHint;
         this._originalLayout = originalLayout;
+        this._originalStackLayout = originalStackLayout;
         this._isPasswordVisible = false;
         this._focusedOnce = false;
+        this._swipeActive = false;
 
         dialog.connectObject('destroy', () => this._onDialogDestroy(dialog), this);
 
         if (dialog._authPrompt)
-            this._authStyler.apply(dialog._authPrompt);
+            this.onAuthPromptReady(dialog);
 
         this._applyPromptChrome(dialog, dialog._adjustment?.value ?? 0);
         this._userBlock.setPromptVisible(false);
@@ -348,10 +415,13 @@ export class LockScreenManager {
         this._mainBox = null;
         this._clock = null;
         this._userBlock = null;
+        this._idleHint = null;
         this._escHint = null;
         this._originalLayout = null;
+        this._originalStackLayout = null;
         this._isPasswordVisible = false;
         this._focusedOnce = false;
+        this._swipeActive = false;
     }
 
     _enterPasswordState(dialog) {
@@ -388,7 +458,8 @@ export class LockScreenManager {
             dialog._promptBox.scale_y = 1;
         }
 
-        this._userBlock?.setIdleHintOpacity(Math.round(255 * (1 - clamped)));
+        if (this._idleHint)
+            this._idleHint.opacity = Math.round(255 * (1 - clamped));
 
         if (this._escHint)
             this._escHint.opacity = Math.round(255 * clamped);
