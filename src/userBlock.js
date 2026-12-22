@@ -133,20 +133,9 @@ class MacOSUserBlock extends St.BoxLayout {
         if (!visible)
             this._idleHint.show();
 
-        if (!animate) {
-            this._idleHint.opacity = idleOpacity;
-            this._idleHint.visible = !visible;
-            return;
-        }
-
-        this._idleHint.ease({
-            opacity: idleOpacity,
-            duration: 220,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => {
-                this._idleHint.visible = !this._promptVisible;
-            },
-        });
+        this._idleHint.remove_all_transitions();
+        this._idleHint.opacity = idleOpacity;
+        this._idleHint.visible = !visible;
     }
 
     syncSettings() {
@@ -192,11 +181,7 @@ class MacOSUserBlock extends St.BoxLayout {
 
         const iconFile = this._user.is_loaded ? this._user.get_icon_file() : null;
         if (iconFileExists(iconFile)) {
-            this._avatar.style = `
-                background-image: url("${iconFile}");
-                background-size: cover;
-                background-position: center;
-            `;
+            this._avatar.style = `background-image: url("${iconFile}"); background-size: cover;`;
             this._avatar.child = null;
             this._avatar.remove_style_class_name('macos-lockscreen-avatar-fallback');
         } else {

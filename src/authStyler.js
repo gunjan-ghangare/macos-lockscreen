@@ -103,6 +103,14 @@ export class AuthStyler {
                 }
                 this._prompt.disconnectObject(this);
                 this._prompt.remove_style_class_name('macos-lockscreen-auth');
+                if (this._prompt._userWell) {
+                    this._prompt._userWell.set_height(-1);
+                    this._prompt._userWell.show();
+                    this._prompt._userWell.opacity = 255;
+                }
+                this._prompt.cancelButton?.show();
+                this._prompt._capsLockWarningLabel?.show();
+                this._prompt._message?.show();
             } catch {
                 // Prompt may already be destroyed.
             }
@@ -128,7 +136,20 @@ export class AuthStyler {
         if (userWell) {
             userWell.hide();
             userWell.opacity = 0;
+            userWell.set_height(0);
         }
+
+        const message = this._prompt._message;
+        if (message) {
+            if (message.text)
+                message.show();
+            else
+                message.hide();
+        }
+
+        const warning = this._prompt._capsLockWarningLabel;
+        if (warning)
+            warning.hide();
     }
 
     _styleEntry() {
@@ -149,8 +170,10 @@ export class AuthStyler {
         }
 
         const entryArea = this._prompt._entryArea;
-        if (entryArea)
+        if (entryArea) {
             entryArea.add_style_class_name('macos-lockscreen-password-pill');
+            entryArea.set_width(220);
+        }
 
         const nextButton = this._prompt._nextButton;
         if (nextButton)
@@ -220,7 +243,11 @@ export class AuthStyler {
         if (cancel && this._prompt.promptStep <= 1) {
             cancel.opacity = 0;
             cancel.reactive = false;
+            cancel.hide();
         }
+
+        if (entry && this._prompt.visible)
+            entry.grab_key_focus();
     }
 
     _pillActor() {

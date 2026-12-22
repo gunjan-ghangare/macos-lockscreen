@@ -1,12 +1,13 @@
 /* macos-lockscreen@gunjan-ghangare
  * Upper-center date and large semi-transparent clock with a round-dotted colon.
+ * Uses a minute-aligned timer instead of GnomeDesktop.WallClock so unlock /
+ * destroy cannot touch a disposed clock object.
  */
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import GnomeDesktop from 'gi://GnomeDesktop';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -25,17 +26,9 @@ function translateTimeFormat(format) {
     }
 }
 
-function formatDate(date) {
+function formatDate(dateTime) {
     const format = translateTimeFormat('%A, %-d %B');
-    const dt = GLib.DateTime.new_local(
-        date.getFullYear(),
-        date.getMonth() + 1,
-        date.getDate(),
-        date.getHours(),
-        date.getMinutes(),
-        date.getSeconds()
-    );
-    return dt?.format(format) ?? '';
+    return dateTime?.format(format) ?? '';
 }
 
 export const MacOSLockClock = GObject.registerClass(
@@ -51,6 +44,11 @@ class MacOSLockClock extends St.BoxLayout {
 
         this._settings = settings;
         this._desktopSettings = new Gio.Settings({schema_id: DESKTOP_INTERFACE_SCHEMA});
+        this._timeoutId = 0;
+        this._destroyed = false;
+        this._fontSize = 108;
+        this._dateSize = 18;
+        this._fontWeight = CLOCK_WEIGHTS.sonoma;
 
         this._dateLabel = new St.Label({
             style_class: 'macos-lockscreen-date',
@@ -90,8 +88,6 @@ class MacOSLockClock extends St.BoxLayout {
         this._timeRow.add_child(this._colon);
         this._timeRow.add_child(this._minutesLabel);
 
-        this._wallClock = new GnomeDesktop.WallClock({time_only: true});
-        this._wallClock.connectObject('notify::clock', () => this._updateClock(), this);
         this._desktopSettings.connectObject(
             `changed::${DESKTOP_CLOCK_FORMAT_KEY}`,
             () => this._updateClock(),
@@ -100,19 +96,43 @@ class MacOSLockClock extends St.BoxLayout {
         this._settings.connectObject('changed', () => this.applySettings(), this);
 
         this.applySettings();
+        this._scheduleNextTick();
         this.connect('destroy', () => this._onDestroy());
     }
 
     applySettings() {
-        const weightKey = this._settings.get_string(SETTINGS_KEYS.clockFontWeight);
-        const weight = CLOCK_WEIGHTS[weightKey] ?? CLOCK_WEIGHTS.sonoma;
-        const opacity = Math.round(this._settings.get_double(SETTINGS_KEYS.clockOpacity) * 255);
-        const timeStyle = `font-weight: ${weight};`;
+        if (this._destroyed || !this._settings)
+            return;
 
-        this._hoursLabel.style = timeStyle;
-        this._minutesLabel.style = timeStyle;
+        const weightKey = this._settings.get_string(SETTINGS_KEYS.clockFontWeight);
+        this._fontWeight = CLOCK_WEIGHTS[weightKey] ?? CLOCK_WEIGHTS.sonoma;
+        const opacity = Math.round(this._settings.get_double(SETTINGS_KEYS.clockOpacity) * 255);
+
+        this._applyLabelStyles();
         this._timeRow.opacity = opacity;
         this._updateClock();
+    }
+
+    applyScale(screenHeight) {
+        const fontSize = Math.round(Math.max(64, Math.min(108, screenHeight * 0.12)));
+        const dateSize = Math.round(Math.max(14, Math.min(18, screenHeight * 0.022)));
+        if (fontSize === this._fontSize && dateSize === this._dateSize)
+            return;
+
+        this._fontSize = fontSize;
+        this._dateSize = dateSize;
+        this._applyLabelStyles();
+    }
+
+    _applyLabelStyles() {
+        const timeStyle = `font-weight: ${this._fontWeight}; font-size: ${this._fontSize}px;`;
+        this._hoursLabel.style = timeStyle;
+        this._minutesLabel.style = timeStyle;
+        this._dateLabel.style = `font-size: ${this._dateSize}px;`;
+
+        const dot = Math.max(7, Math.round(this._fontSize * 0.1));
+        this._colonDotTop.set_size(dot, dot);
+        this._colonDotBottom.set_size(dot, dot);
     }
 
     _use24HourClock() {
@@ -125,20 +145,43 @@ class MacOSLockClock extends St.BoxLayout {
     }
 
     _updateClock() {
+        if (this._destroyed || !this._settings)
+            return;
+
         const now = GLib.DateTime.new_now_local();
-        this._dateLabel.text = formatDate(new Date());
+        this._dateLabel.text = formatDate(now);
 
         const format = this._use24HourClock() ? '%H' : '%-l';
-        const hours = now.format(format)?.trim() ?? '';
-        const minutes = now.format('%M') ?? '';
+        this._hoursLabel.text = now.format(format)?.trim() ?? '';
+        this._minutesLabel.text = now.format('%M') ?? '';
+    }
 
-        this._hoursLabel.text = hours;
-        this._minutesLabel.text = minutes;
+    _scheduleNextTick() {
+        this._clearTimer();
+        if (this._destroyed)
+            return;
+
+        const now = GLib.DateTime.new_now_local();
+        const delayMs = Math.max(250, (60 - now.get_second()) * 1000 - Math.floor(now.get_microsecond() / 1000));
+
+        this._timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+            this._timeoutId = 0;
+            this._updateClock();
+            this._scheduleNextTick();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _clearTimer() {
+        if (this._timeoutId) {
+            GLib.source_remove(this._timeoutId);
+            this._timeoutId = 0;
+        }
     }
 
     _onDestroy() {
-        this._wallClock?.run_dispose();
-        this._wallClock = null;
+        this._destroyed = true;
+        this._clearTimer();
         this._desktopSettings = null;
         this._settings = null;
     }
