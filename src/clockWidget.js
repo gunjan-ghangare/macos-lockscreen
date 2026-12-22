@@ -97,7 +97,7 @@ class MacOSLockClock extends St.BoxLayout {
 
         this.applySettings();
         this._scheduleNextTick();
-        this.connect('destroy', () => this._onDestroy());
+        this.connectObject('destroy', () => this._onDestroy(), this);
     }
 
     applySettings() {

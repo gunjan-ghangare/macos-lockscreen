@@ -1,5 +1,6 @@
 /* macos-lockscreen@gunjan-ghangare
  * Flat translucency only. St CSS uses a single font-family and numeric lengths.
+ * No multi-pixel shadows: St software-rasterizes large blurs on Intel GPUs.
  */
 
 .unlock-dialog.macos-lockscreen-dialog .unlock-dialog-clock {
@@ -16,7 +17,6 @@
   font-size: 18px;
   font-weight: 500;
   text-align: center;
-  text-shadow: 0px 1px 8px rgba(0, 0, 0, 0.35);
 }
 
 .macos-lockscreen-time-row {
@@ -27,7 +27,6 @@
   color: rgba(255, 255, 255, 0.96);
   font-family: Cantarell;
   font-size: 108px;
-  text-shadow: 0px 2px 18px rgba(0, 0, 0, 0.28);
 }
 
 .macos-lockscreen-colon {
@@ -54,6 +53,7 @@
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: none;
 }
 
 .macos-lockscreen-avatar-fallback {
@@ -73,6 +73,7 @@
   border-radius: 999px;
   border: 2px solid rgba(20, 28, 38, 0.55);
   margin: 0px 1px 1px 0px;
+  box-shadow: none;
 }
 
 .macos-lockscreen-badge-check {
@@ -88,7 +89,6 @@
   font-size: 13px;
   font-weight: 700;
   text-align: center;
-  text-shadow: 0px 1px 6px rgba(0, 0, 0, 0.4);
 }
 
 .macos-lockscreen-idle-hint,
@@ -98,7 +98,6 @@
   font-size: 11px;
   font-weight: 400;
   text-align: center;
-  text-shadow: 0px 1px 5px rgba(0, 0, 0, 0.35);
 }
 
 .macos-lockscreen-auth {
@@ -120,6 +119,7 @@
   max-width: 230px;
   min-height: 32px;
   spacing: 6px;
+  box-shadow: none;
 }
 
 .macos-lockscreen-password-entry {
@@ -167,16 +167,17 @@
   height: 22px;
   padding: 3px;
   margin: 2px;
+  box-shadow: none;
 }
 
 .macos-lockscreen-submit:hover,
 .macos-lockscreen-submit:focus {
   background-color: rgba(255, 255, 255, 0.34);
+  box-shadow: none;
 }
 
 .unlock-dialog.macos-lockscreen-dialog .login-dialog-message {
   color: rgba(255, 255, 255, 0.86);
-  text-shadow: 0px 1px 5px rgba(0, 0, 0, 0.35);
 }
 
 .unlock-dialog.macos-lockscreen-dialog .switch-user-button,
@@ -185,6 +186,7 @@
   background-color: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
+  box-shadow: none;
 }
 
 .unlock-dialog.macos-lockscreen-dialog .macos-lockscreen-submit {
@@ -196,6 +198,7 @@
   height: 22px;
   padding: 3px;
   margin: 2px;
+  box-shadow: none;
 }
 
 .unlock-dialog.macos-lockscreen-dialog .unlock-dialog-notification-source,
@@ -204,6 +207,7 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
   color: #ffffff;
+  box-shadow: none;
 }
 
 #panel.macos-lockscreen-panel,

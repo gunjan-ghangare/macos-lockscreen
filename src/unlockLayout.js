@@ -1,10 +1,12 @@
 /* macos-lockscreen@gunjan-ghangare
- * Compact lock-screen layout: clock near the top, auth group anchored above
- * the bottom edge with no stretched gaps.
+ * Fixed lock-screen layout. The auth slot keeps a constant height so showing
+ * or hiding the password pill never moves the avatar or name.
  */
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+
+import {ESC_HINT_HEIGHT, PILL_HEIGHT} from './constants.js';
 
 const AUTH_GAP = 10;
 const MIN_BOTTOM_MARGIN = 48;
@@ -38,19 +40,8 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         const topOffset = Math.max(24, Math.round(screenHeight * 0.05));
         this._allocateCentered(this._clockBlock, actorBox, screenWidth, topOffset);
 
-        const promptVisible = Boolean(this._dialog._promptBox?.visible);
         const [, userNatHeight] = this._userBlock.get_preferred_height(-1);
-        const [, promptNatHeight] = promptVisible
-            ? this._dialog._promptBox.get_preferred_height(-1)
-            : [0, 0];
-        const [, escNatHeight] = promptVisible
-            ? this._escHint.get_preferred_height(-1)
-            : [0, 0];
-
-        const promptHeight = promptVisible ? Math.max(32, Math.min(promptNatHeight, 120)) : 0;
-        const escHeight = promptVisible ? escNatHeight : 0;
-        const groupHeight = userNatHeight +
-            (promptVisible ? AUTH_GAP + promptHeight + AUTH_GAP + escHeight : 0);
+        const groupHeight = userNatHeight + AUTH_GAP + PILL_HEIGHT + AUTH_GAP + ESC_HINT_HEIGHT;
 
         const bottomMargin = Math.max(
             MIN_BOTTOM_MARGIN,
@@ -72,27 +63,21 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         actorBox.y2 = groupY + userNatHeight;
         this._userBlock.allocate(actorBox);
 
-        const stack = this._dialog._stack;
-        if (promptVisible) {
-            const pillWidth = 220;
-            actorBox.x1 = Math.floor((screenWidth - pillWidth) / 2);
-            actorBox.y1 = groupY + userNatHeight + AUTH_GAP;
-            actorBox.x2 = actorBox.x1 + pillWidth;
-            actorBox.y2 = actorBox.y1 + promptHeight;
-            stack.allocate(actorBox);
+        const pillWidth = 220;
+        const pillY = groupY + userNatHeight + AUTH_GAP;
+        actorBox.x1 = Math.floor((screenWidth - pillWidth) / 2);
+        actorBox.y1 = pillY;
+        actorBox.x2 = actorBox.x1 + pillWidth;
+        actorBox.y2 = pillY + PILL_HEIGHT;
+        this._dialog._stack.allocate(actorBox);
 
-            const [, escNatWidth] = this._escHint.get_preferred_width(-1);
-            actorBox.x1 = Math.floor((screenWidth - escNatWidth) / 2);
-            actorBox.y1 = groupY + userNatHeight + AUTH_GAP + promptHeight + AUTH_GAP;
-            actorBox.x2 = actorBox.x1 + escNatWidth;
-            actorBox.y2 = actorBox.y1 + escHeight;
-            this._escHint.allocate(actorBox);
-        } else {
-            this._allocateHidden(stack, actorBox);
-            this._allocateHidden(this._escHint, actorBox);
-        }
-
-        this._allocateHidden(this._dialog._clock, actorBox);
+        const [, escNatWidth] = this._escHint.get_preferred_width(-1);
+        const escY = pillY + PILL_HEIGHT + AUTH_GAP;
+        actorBox.x1 = Math.floor((screenWidth - escNatWidth) / 2);
+        actorBox.y1 = escY;
+        actorBox.x2 = actorBox.x1 + escNatWidth;
+        actorBox.y2 = escY + ESC_HINT_HEIGHT;
+        this._escHint.allocate(actorBox);
 
         const notifications = this._dialog._notificationsBox;
         if (notifications?.visible) {

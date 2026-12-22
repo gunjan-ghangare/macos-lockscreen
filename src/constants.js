@@ -2,8 +2,11 @@
  * Shared constants for the GNOME Shell 51 macOS-style lock screen.
  */
 
-export const CROSSFADE_MS = 220;
+export const CROSSFADE_MS = 150;
+export const PROMPT_SLIDE_PX = 6;
 export const SHAKE_STEP_MS = 46;
+export const PILL_HEIGHT = 40;
+export const ESC_HINT_HEIGHT = 16;
 export const AVATAR_SIZE = 54;
 export const BADGE_SIZE = 16;
 

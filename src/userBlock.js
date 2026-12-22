@@ -1,5 +1,6 @@
 /* macos-lockscreen@gunjan-ghangare
  * Lower-center user avatar, logged-in badge, display name, and helper text.
+ * The idle hint stays mapped so showing the password pill never changes height.
  */
 
 import AccountsService from 'gi://AccountsService';
@@ -38,7 +39,7 @@ class MacOSUserBlock extends St.BoxLayout {
             y_align: Clutter.ActorAlign.END,
             reactive: true,
             can_focus: true,
-            track_hover: true,
+            track_hover: false,
         });
 
         this._settings = settings;
@@ -101,7 +102,7 @@ class MacOSUserBlock extends St.BoxLayout {
         this.add_child(this._idleHint);
 
         const clickGesture = new Clutter.ClickGesture();
-        clickGesture.connect('recognize', () => this._activate());
+        clickGesture.connectObject('recognize', () => this._activate(), this);
         this.add_action(clickGesture);
 
         this._user.connectObject(
@@ -118,24 +119,25 @@ class MacOSUserBlock extends St.BoxLayout {
         const themeContext = St.ThemeContext.get_for_stage(global.stage);
         themeContext.connectObject('notify::scale-factor', () => this._syncAvatarSize(), this);
 
+        this.connectObject('destroy', () => this._onDestroy(), this);
+
         this._syncUser();
         this._syncBadge();
         this._syncAvatarSize();
     }
 
-    setPromptVisible(visible, animate = true) {
+    setPromptVisible(visible) {
+        if (this._promptVisible === visible)
+            return;
+
         this._promptVisible = visible;
         this.reactive = !visible;
         this.can_focus = !visible;
+    }
 
-        const idleOpacity = visible ? 0 : 255;
-
-        if (!visible)
-            this._idleHint.show();
-
-        this._idleHint.remove_all_transitions();
-        this._idleHint.opacity = idleOpacity;
-        this._idleHint.visible = !visible;
+    setIdleHintOpacity(opacity) {
+        if (this._idleHint.opacity !== opacity)
+            this._idleHint.opacity = opacity;
     }
 
     syncSettings() {
@@ -150,6 +152,9 @@ class MacOSUserBlock extends St.BoxLayout {
     }
 
     vfunc_key_press_event(event) {
+        if (this._promptVisible)
+            return Clutter.EVENT_PROPAGATE;
+
         const symbol = event.get_key_symbol();
         if (symbol === Clutter.KEY_Return ||
             symbol === Clutter.KEY_KP_Enter ||
@@ -194,5 +199,11 @@ class MacOSUserBlock extends St.BoxLayout {
 
     _syncBadge() {
         this._badge.visible = this._settings.get_boolean(SETTINGS_KEYS.showLoggedInBadge);
+    }
+
+    _onDestroy() {
+        this._settings = null;
+        this._user = null;
+        this._onActivate = null;
     }
 });

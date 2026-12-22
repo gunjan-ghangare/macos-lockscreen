@@ -1,5 +1,7 @@
 /* macos-lockscreen@gunjan-ghangare
  * Restyle GNOME's AuthPrompt into a translucent macOS capsule password pill.
+ * Focus is never grabbed here: the lock screen manager focuses the entry once
+ * per idle → password transition.
  */
 
 import Clutter from 'gi://Clutter';
@@ -23,9 +25,8 @@ export class AuthStyler {
         this._prompt = null;
         this._capsIcon = null;
         this._keymap = null;
-        this._promptedId = 0;
-        this._statusId = 0;
         this._shaking = false;
+        this._styled = false;
     }
 
     apply(authPrompt) {
@@ -39,19 +40,21 @@ export class AuthStyler {
 
         this.reset();
         this._prompt = authPrompt;
+        this._styled = false;
         authPrompt.add_style_class_name('macos-lockscreen-auth');
 
         this._hideIdentity();
         this._styleEntry();
         this._ensureCapsIndicator();
         this._refreshChrome();
+        this._styled = true;
 
-        this._promptedId = authPrompt.connect('prompted', () => this._refreshChrome());
-        this._statusId = authPrompt.connect('notify::verification-status', () => {
-            this._refreshChrome();
-        });
-
-        authPrompt.connectObject('destroy', () => this.reset(), this);
+        authPrompt.connectObject(
+            'prompted', () => this._refreshChrome(),
+            'notify::verification-status', () => this._refreshChrome(),
+            'destroy', () => this._onPromptDestroy(),
+            this
+        );
     }
 
     shake() {
@@ -93,15 +96,12 @@ export class AuthStyler {
 
         if (this._prompt) {
             try {
-                if (this._promptedId) {
-                    this._prompt.disconnect(this._promptedId);
-                    this._promptedId = 0;
-                }
-                if (this._statusId) {
-                    this._prompt.disconnect(this._statusId);
-                    this._statusId = 0;
-                }
                 this._prompt.disconnectObject(this);
+            } catch {
+                // Prompt may already be destroyed; never disconnect stale IDs.
+            }
+
+            try {
                 this._prompt.remove_style_class_name('macos-lockscreen-auth');
                 if (this._prompt._userWell) {
                     this._prompt._userWell.set_height(-1);
@@ -116,39 +116,55 @@ export class AuthStyler {
             }
         }
 
-        if (this._keymap) {
-            try {
-                this._keymap.disconnectObject(this);
-            } catch {
-                // Keymap may already be gone with the prompt.
-            }
-        }
-
+        this._disconnectKeymap();
         this._prompt = null;
         this._capsIcon = null;
+        this._styled = false;
+    }
+
+    _onPromptDestroy() {
+        // The prompt is already destroying: drop references without disconnecting.
+        this._shaking = false;
+        this._disconnectKeymap();
+        this._prompt = null;
+        this._capsIcon = null;
+        this._styled = false;
+    }
+
+    _disconnectKeymap() {
+        if (!this._keymap)
+            return;
+
+        try {
+            this._keymap.disconnectObject(this);
+        } catch {
+            // Keymap handlers are cleared with the prompt.
+        }
         this._keymap = null;
-        this._promptedId = 0;
-        this._statusId = 0;
     }
 
     _hideIdentity() {
         const userWell = this._prompt._userWell;
         if (userWell) {
-            userWell.hide();
+            if (userWell.visible)
+                userWell.hide();
             userWell.opacity = 0;
-            userWell.set_height(0);
+            if (userWell.height !== 0)
+                userWell.set_height(0);
         }
 
         const message = this._prompt._message;
         if (message) {
-            if (message.text)
-                message.show();
-            else
+            if (message.text) {
+                if (!message.visible)
+                    message.show();
+            } else if (message.visible) {
                 message.hide();
+            }
         }
 
         const warning = this._prompt._capsLockWarningLabel;
-        if (warning)
+        if (warning?.visible)
             warning.hide();
     }
 
@@ -157,9 +173,10 @@ export class AuthStyler {
         if (!entry)
             return;
 
-        entry.add_style_class_name('macos-lockscreen-password-entry');
+        if (!entry.has_style_class_name('macos-lockscreen-password-entry'))
+            entry.add_style_class_name('macos-lockscreen-password-entry');
         const hint = (entry.hint_text ?? '').replace(/[:：]\s*$/, '').trim();
-        if (!hint || hint === 'Password')
+        if ((!hint || hint === 'Password') && entry.hint_text !== PASSWORD_HINT)
             entry.hint_text = PASSWORD_HINT;
 
         try {
@@ -171,12 +188,14 @@ export class AuthStyler {
 
         const entryArea = this._prompt._entryArea;
         if (entryArea) {
-            entryArea.add_style_class_name('macos-lockscreen-password-pill');
-            entryArea.set_width(220);
+            if (!entryArea.has_style_class_name('macos-lockscreen-password-pill'))
+                entryArea.add_style_class_name('macos-lockscreen-password-pill');
+            if (entryArea.width !== 220)
+                entryArea.set_width(220);
         }
 
         const nextButton = this._prompt._nextButton;
-        if (nextButton)
+        if (nextButton && !nextButton.has_style_class_name('macos-lockscreen-submit'))
             nextButton.add_style_class_name('macos-lockscreen-submit');
     }
 
@@ -198,20 +217,18 @@ export class AuthStyler {
         if (this._capsIcon.get_parent() !== entryArea)
             entryArea.add_child(this._capsIcon);
 
-        try {
-            const backend = this._prompt.get_context().get_backend();
-            const seat = backend.get_default_seat();
-            this._keymap = seat.get_keymap();
-            this._keymap.connectObject('state-changed', () => this._syncCaps(), this);
-        } catch (e) {
-            logError(e, 'macOS Lock Screen: unable to watch Caps Lock state');
+        if (!this._keymap) {
+            try {
+                const backend = this._prompt.get_context().get_backend();
+                const seat = backend.get_default_seat();
+                this._keymap = seat.get_keymap();
+                this._keymap.connectObject('state-changed', () => this._syncCaps(), this);
+            } catch (e) {
+                logError(e, 'macOS Lock Screen: unable to watch Caps Lock state');
+            }
         }
 
         this._syncCaps();
-
-        const warning = this._prompt._capsLockWarningLabel;
-        if (warning)
-            warning.add_style_class_name('macos-lockscreen-caps-fallback');
     }
 
     _syncCaps() {
@@ -224,7 +241,9 @@ export class AuthStyler {
         } catch {
             capsOn = false;
         }
-        this._capsIcon.visible = capsOn;
+
+        if (this._capsIcon.visible !== capsOn)
+            this._capsIcon.visible = capsOn;
     }
 
     _refreshChrome() {
@@ -236,18 +255,16 @@ export class AuthStyler {
 
         const entry = this._prompt._entry;
         const hint = (entry?.hint_text ?? '').replace(/[:：]\s*$/, '').trim();
-        if (entry && (!hint || hint === 'Password'))
+        if (entry && (!hint || hint === 'Password') && entry.hint_text !== PASSWORD_HINT)
             entry.hint_text = PASSWORD_HINT;
 
         const cancel = this._prompt.cancelButton;
         if (cancel && this._prompt.promptStep <= 1) {
             cancel.opacity = 0;
             cancel.reactive = false;
-            cancel.hide();
+            if (cancel.visible)
+                cancel.hide();
         }
-
-        if (entry && this._prompt.visible)
-            entry.grab_key_focus();
     }
 
     _pillActor() {
