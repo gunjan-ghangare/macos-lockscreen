@@ -1,0 +1,34 @@
+/* macos-lockscreen@gunjan-ghangare
+ * Shared constants for the GNOME Shell 51 macOS-style lock screen.
+ */
+
+export const CROSSFADE_MS = 220;
+export const SHAKE_STEP_MS = 46;
+export const AVATAR_SIZE = 54;
+export const BADGE_SIZE = 16;
+
+export const CLOCK_WEIGHTS = {
+    sonoma: 300,
+    light: 200,
+    regular: 400,
+    medium: 500,
+    semibold: 600,
+};
+
+export const SETTINGS_KEYS = {
+    clockFontWeight: 'clock-font-weight',
+    clockOpacity: 'clock-opacity',
+    clockFormat: 'clock-format',
+    showLoggedInBadge: 'show-logged-in-badge',
+    showStatusItems: 'show-status-items',
+};
+
+export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
+export const DESKTOP_CLOCK_FORMAT_KEY = 'clock-format';
+
+export const IDLE_HINT = 'Click or start typing to unlock';
+export const PASSWORD_HINT = 'Enter Password';
+export const ESC_HINT = 'Press Esc to cancel';
+
+export const PANEL_LOCK_CLASS = 'macos-lockscreen-panel';
+export const DIALOG_CLASS = 'macos-lockscreen-dialog';

@@ -1,0 +1,9 @@
+{
+    "uuid": "macos-lockscreen@gunjan-ghangare",
+    "name": "macOS Lock Screen",
+    "description": "Transforms the GNOME Shell 51 lock screen into a macOS Sonoma/Sequoia-style lock screen with a crisp wallpaper, large clock, and capsule password field.",
+    "shell-version": ["51"],
+    "session-modes": ["user", "unlock-dialog"],
+    "settings-schema": "org.gnome.shell.extensions.macos-lockscreen",
+    "url": "https://origin.cursor.com/git/gunjan-ghangare/tmp-a505eeb51932546f"
+}

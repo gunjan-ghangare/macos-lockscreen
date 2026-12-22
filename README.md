@@ -1,3 +1,154 @@
-# New repo
+# macOS Lock Screen
 
-This repo was created by a Cursor cloud agent.
+GNOME Shell 51 extension (`macos-lockscreen@gunjan-ghangare`) that restyles the in-session lock screen to match a macOS Sonoma/Sequoia lock screen.
+
+The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large semi-transparent clock, and reveals a translucent capsule password field only after you click the user block or start typing.
+
+## Features
+
+- Crisp, unblurred lock screen wallpaper (GNOME's default lock screen blur is removed)
+- Transparent top bar with empty left/center and optional white status items on the right
+- Upper-center locale-aware date and large clock with a round-dotted colon
+- 12-hour / 24-hour clock that follows the system setting, with an optional override
+- Lower-center user block with AccountsService avatar or a monogram fallback
+- Optional orange logged-in checkmark badge
+- Idle helper text: `Click or start typing to unlock`
+- Capsule password pill with flat translucency, inline submit button, and Caps Lock indicator
+- `Esc` returns to the idle lock screen
+- Wrong-password damped horizontal shake
+- Switch User / multi-user support preserved
+- Lightweight GTK4/Adwaita preferences
+- Full `disable()` cleanup that restores GNOME's default lock screen
+
+This extension uses flat CSS alpha translucency only. It does not use live backdrop blur.
+
+## Requirements
+
+- GNOME Shell 51
+- `glib-compile-schemas` (from `libglib2.0-bin` or equivalent)
+- `zip` if you build the archive with `make`
+
+## Build
+
+```bash
+make
+```
+
+This compiles the GSettings schema and writes:
+
+```text
+dist/macos-lockscreen@gunjan-ghangare.shell-extension.zip
+```
+
+Useful targets:
+
+```bash
+make schemas     # compile schemas/gschemas.compiled
+make check       # metadata, schema, JS syntax, and CSS checks
+make check-zip   # build and verify the installable archive
+make clean
+```
+
+## Install
+
+### From the zip archive
+
+```bash
+make
+gnome-extensions install --force dist/macos-lockscreen@gunjan-ghangare.shell-extension.zip
+```
+
+Log out and back in, or restart GNOME Shell on X11 with `Alt+F2`, then `r`. Wayland requires a full log out.
+
+### Manual copy
+
+```bash
+make schemas
+mkdir -p ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare
+cp -r metadata.json extension.js prefs.js stylesheet.css schemas src \
+  ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare/
+```
+
+## Enable
+
+```bash
+gnome-extensions enable macos-lockscreen@gunjan-ghangare
+```
+
+You can also enable it in the Extensions app or Extension Manager.
+
+Lock the screen with `Super+L` to see the idle lock screen. Click the user block or start typing to reveal the password field. Press `Esc` to return to the idle state.
+
+## Preferences
+
+Open the preferences window with:
+
+```bash
+gnome-extensions prefs macos-lockscreen@gunjan-ghangare
+```
+
+Available settings:
+
+- Clock font weight: Sonoma default, or lighter/heavier Tahoe-style weights
+- Clock opacity
+- Clock format: system default, 12-hour, or 24-hour
+- Show or hide the logged-in badge
+- Show or hide top-right status items
+
+## Disable and uninstall
+
+```bash
+gnome-extensions disable macos-lockscreen@gunjan-ghangare
+gnome-extensions uninstall macos-lockscreen@gunjan-ghangare
+```
+
+Disabling the extension restores GNOME's default lock screen, background blur, and panel layout.
+
+## Troubleshooting
+
+**The extension does not appear after install**  
+Confirm the UUID directory exists:
+
+```bash
+ls ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare
+gnome-extensions info macos-lockscreen@gunjan-ghangare
+```
+
+Then log out and back in.
+
+**GNOME reports that the extension is out of date**  
+This build targets GNOME Shell 51 only. Check your version with `gnome-shell --version`.
+
+**The lock screen still looks like stock GNOME**  
+Make sure the extension is enabled and that it lists `unlock-dialog` in `session-modes`. If another lock screen extension is enabled, disable it and lock the screen again.
+
+**The wallpaper is still blurred**  
+Disable and re-enable the extension, then lock the screen again. If blur remains, check `journalctl -f -o cat /usr/bin/gnome-shell` for errors from `macos-lockscreen@gunjan-ghangare`.
+
+**Preferences do not open**  
+Compile the schema and confirm it is installed with the extension:
+
+```bash
+glib-compile-schemas ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare/schemas
+```
+
+**Password field does not appear**  
+Click the user block or press a letter key. If authentication options such as fingerprint or a smartcard are required, use Login Options / Switch User at the bottom of the lock screen.
+
+**Need logs**
+
+```bash
+journalctl -f -o cat /usr/bin/gnome-shell
+```
+
+On systems that launch GNOME Shell through a user service:
+
+```bash
+journalctl --user -f -o cat
+```
+
+## Notes
+
+- This is a desktop GNOME Shell extension, not a web application.
+- The extension stays active in the `unlock-dialog` session mode so it can restyle the lock screen while the session is locked.
+- Notifications, Login Options, and Switch User remain available so authentication is not blocked by the visual restyle.

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.macos-lockscreen"
+          path="/org/gnome/shell/extensions/macos-lockscreen/">
+    <key name="clock-font-weight" type="s">
+      <choices>
+        <choice value="sonoma"/>
+        <choice value="light"/>
+        <choice value="regular"/>
+        <choice value="medium"/>
+        <choice value="semibold"/>
+      </choices>
+      <default>'sonoma'</default>
+      <summary>Lock screen clock font weight</summary>
+      <description>Sonoma uses a light display weight. Tahoe-style options range from lighter to heavier weights.</description>
+    </key>
+    <key name="clock-opacity" type="d">
+      <range min="0.35" max="1.0"/>
+      <default>0.78</default>
+      <summary>Lock screen clock opacity</summary>
+      <description>Opacity of the large lock screen clock, from 0.35 to 1.0.</description>
+    </key>
+    <key name="clock-format" type="s">
+      <choices>
+        <choice value="system"/>
+        <choice value="12h"/>
+        <choice value="24h"/>
+      </choices>
+      <default>'system'</default>
+      <summary>Lock screen clock format</summary>
+      <description>Follow the system 12-hour/24-hour setting, or force a 12-hour or 24-hour clock.</description>
+    </key>
+    <key name="show-logged-in-badge" type="b">
+      <default>true</default>
+      <summary>Show logged-in badge</summary>
+      <description>Show the small orange checkmark badge on the user avatar.</description>
+    </key>
+    <key name="show-status-items" type="b">
+      <default>true</default>
+      <summary>Show top-right status items</summary>
+      <description>Show keyboard input source, battery, and network status items on the lock screen top bar.</description>
+    </key>
+  </schema>
+</schemalist>
