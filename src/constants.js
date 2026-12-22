@@ -5,8 +5,11 @@
 export const CROSSFADE_MS = 150;
 export const PROMPT_SLIDE_PX = 6;
 export const SHAKE_STEP_MS = 46;
+export const PILL_WIDTH = 220;
 export const PILL_HEIGHT = 40;
 export const ESC_HINT_HEIGHT = 16;
+export const AUTH_GAP = 10;
+export const BOTTOM_MARGIN = 48;
 export const AVATAR_SIZE = 54;
 export const BADGE_SIZE = 16;
 

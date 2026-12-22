@@ -1,13 +1,13 @@
 /* macos-lockscreen@gunjan-ghangare
  * Restyle GNOME's AuthPrompt into a translucent macOS capsule password pill.
- * Focus is never grabbed here: the lock screen manager focuses the entry once
- * per idle → password transition.
+ * Unused AuthPrompt chrome is collapsed so the prompt is only as tall as the
+ * pill. Focus is never grabbed here.
  */
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
-import {PASSWORD_HINT, SHAKE_STEP_MS} from './constants.js';
+import {PASSWORD_HINT, PILL_HEIGHT, PILL_WIDTH, SHAKE_STEP_MS} from './constants.js';
 
 const SHAKE_OFFSETS = [-14, 12, -10, 8, -6, 4, -2, 0];
 
@@ -18,6 +18,19 @@ function useMotion() {
     } catch {
         return true;
     }
+}
+
+function collapseActor(actor, height = 0) {
+    if (!actor)
+        return;
+
+    actor.y_expand = false;
+    actor.x_expand = false;
+    if (actor.visible)
+        actor.hide();
+    actor.opacity = 0;
+    if (actor.height !== height)
+        actor.set_height(height);
 }
 
 export class AuthStyler {
@@ -43,10 +56,8 @@ export class AuthStyler {
         this._styled = false;
         authPrompt.add_style_class_name('macos-lockscreen-auth');
 
-        this._hideIdentity();
-        this._styleEntry();
-        this._ensureCapsIndicator();
         this._refreshChrome();
+        this._ensureCapsIndicator();
         this._styled = true;
 
         authPrompt.connectObject(
@@ -102,15 +113,7 @@ export class AuthStyler {
             }
 
             try {
-                this._prompt.remove_style_class_name('macos-lockscreen-auth');
-                if (this._prompt._userWell) {
-                    this._prompt._userWell.set_height(-1);
-                    this._prompt._userWell.show();
-                    this._prompt._userWell.opacity = 255;
-                }
-                this._prompt.cancelButton?.show();
-                this._prompt._capsLockWarningLabel?.show();
-                this._prompt._message?.show();
+                this._restoreChrome(this._prompt);
             } catch {
                 // Prompt may already be destroyed.
             }
@@ -123,7 +126,6 @@ export class AuthStyler {
     }
 
     _onPromptDestroy() {
-        // The prompt is already destroying: drop references without disconnecting.
         this._shaking = false;
         this._disconnectKeymap();
         this._prompt = null;
@@ -143,29 +145,115 @@ export class AuthStyler {
         this._keymap = null;
     }
 
-    _hideIdentity() {
-        const userWell = this._prompt._userWell;
-        if (userWell) {
-            if (userWell.visible)
-                userWell.hide();
-            userWell.opacity = 0;
-            if (userWell.height !== 0)
-                userWell.set_height(0);
+    _needsExpandedAuthUi() {
+        const prompt = this._prompt;
+        return Boolean(
+            prompt?._authList?.visible ||
+            prompt?._authButton?.visible ||
+            prompt?._webLoginDialog?.visible
+        );
+    }
+
+    _refreshChrome() {
+        if (!this._prompt)
+            return;
+
+        if (this._needsExpandedAuthUi()) {
+            this._styleEntry();
+            return;
         }
 
-        const message = this._prompt._message;
-        if (message) {
-            if (message.text) {
-                if (!message.visible)
-                    message.show();
-            } else if (message.visible) {
-                message.hide();
+        this._collapseChrome();
+        this._styleEntry();
+    }
+
+    _collapseChrome() {
+        const prompt = this._prompt;
+
+        prompt.y_expand = false;
+        prompt.x_expand = false;
+        prompt.clip_to_allocation = true;
+        if (prompt.height !== PILL_HEIGHT)
+            prompt.set_height(PILL_HEIGHT);
+        if (prompt.width !== PILL_WIDTH)
+            prompt.set_width(PILL_WIDTH);
+
+        collapseActor(prompt._userWell);
+        if (prompt._userWell)
+            prompt._userWell.y_expand = false;
+
+        const inputWell = prompt._inputWell;
+        if (inputWell) {
+            inputWell.y_expand = false;
+            inputWell.spacing = 0;
+            if (inputWell.height !== PILL_HEIGHT)
+                inputWell.set_height(PILL_HEIGHT);
+
+            for (const child of inputWell.get_children()) {
+                if (child === prompt._mainBox)
+                    continue;
+                if (child === prompt._message && prompt._message?.text)
+                    continue;
+                collapseActor(child);
             }
         }
 
-        const warning = this._prompt._capsLockWarningLabel;
-        if (warning?.visible)
-            warning.hide();
+        const message = prompt._message;
+        if (message) {
+            message.y_expand = false;
+            if (message.text) {
+                message.opacity = 255;
+                if (!message.visible)
+                    message.show();
+                message.set_height(-1);
+            } else {
+                collapseActor(message);
+            }
+        }
+
+        const warning = prompt._capsLockWarningLabel;
+        collapseActor(warning);
+
+        collapseActor(prompt._timedLoginIndicator);
+        collapseActor(prompt._authList);
+        collapseActor(prompt._authListTitle);
+        collapseActor(prompt._authButton);
+        collapseActor(prompt.cancelButton);
+
+        const mainBox = prompt._mainBox;
+        if (mainBox) {
+            mainBox.y_expand = false;
+            mainBox.spacing = 0;
+            if (mainBox.height !== PILL_HEIGHT)
+                mainBox.set_height(PILL_HEIGHT);
+            if (!mainBox.visible)
+                mainBox.show();
+
+            for (const child of mainBox.get_children()) {
+                if (child === prompt._entryArea)
+                    continue;
+                if (child === prompt.cancelButton ||
+                    child === prompt._authListTitle ||
+                    child === prompt._authButton) {
+                    collapseActor(child);
+                    continue;
+                }
+                // Hide the cancel-button width spacer.
+                if (!(child instanceof St.Widget) || child.get_n_children?.() === 0)
+                    collapseActor(child);
+            }
+        }
+
+        const entryArea = prompt._entryArea;
+        if (entryArea) {
+            entryArea.y_expand = false;
+            entryArea.x_expand = false;
+            entryArea.clip_to_allocation = true;
+            if (entryArea.width !== PILL_WIDTH)
+                entryArea.set_width(PILL_WIDTH);
+            if (entryArea.height !== PILL_HEIGHT)
+                entryArea.set_height(PILL_HEIGHT);
+        }
     }
 
     _styleEntry() {
@@ -190,8 +278,8 @@ export class AuthStyler {
         if (entryArea) {
             if (!entryArea.has_style_class_name('macos-lockscreen-password-pill'))
                 entryArea.add_style_class_name('macos-lockscreen-password-pill');
-            if (entryArea.width !== 220)
-                entryArea.set_width(220);
+            if (entryArea.width !== PILL_WIDTH)
+                entryArea.set_width(PILL_WIDTH);
         }
 
         const nextButton = this._prompt._nextButton;
@@ -246,25 +334,31 @@ export class AuthStyler {
             this._capsIcon.visible = capsOn;
     }
 
-    _refreshChrome() {
-        if (!this._prompt)
-            return;
+    _restoreChrome(prompt) {
+        prompt.remove_style_class_name('macos-lockscreen-auth');
+        prompt.clip_to_allocation = false;
+        prompt.set_height(-1);
+        prompt.set_width(-1);
 
-        this._hideIdentity();
-        this._styleEntry();
-
-        const entry = this._prompt._entry;
-        const hint = (entry?.hint_text ?? '').replace(/[:：]\s*$/, '').trim();
-        if (entry && (!hint || hint === 'Password') && entry.hint_text !== PASSWORD_HINT)
-            entry.hint_text = PASSWORD_HINT;
-
-        const cancel = this._prompt.cancelButton;
-        if (cancel && this._prompt.promptStep <= 1) {
-            cancel.opacity = 0;
-            cancel.reactive = false;
-            if (cancel.visible)
-                cancel.hide();
+        if (prompt._userWell) {
+            prompt._userWell.set_height(-1);
+            prompt._userWell.show();
+            prompt._userWell.opacity = 255;
+            prompt._userWell.y_expand = true;
         }
+
+        prompt._inputWell?.set_height(-1);
+        prompt._mainBox?.set_height(-1);
+        prompt._entryArea?.set_height(-1);
+        prompt._entryArea?.set_width(-1);
+        prompt.cancelButton?.set_height(-1);
+        prompt.cancelButton?.show();
+        prompt.cancelButton && (prompt.cancelButton.opacity = 255);
+        prompt._capsLockWarningLabel?.set_height(-1);
+        prompt._capsLockWarningLabel?.show();
+        prompt._message?.set_height(-1);
+        prompt._message?.show();
+        prompt._mainBox?.show();
     }
 
     _pillActor() {
