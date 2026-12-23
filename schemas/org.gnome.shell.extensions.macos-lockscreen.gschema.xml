@@ -40,5 +40,30 @@
       <summary>Show top-right status items</summary>
       <description>Show keyboard input source, battery, and network status items on the lock screen top bar.</description>
     </key>
+    <key name="custom-wallpaper-enabled" type="b">
+      <default>false</default>
+      <summary>Use a custom lock screen wallpaper</summary>
+      <description>When enabled and a readable image is selected, show that image on the lock screen instead of the desktop background.</description>
+    </key>
+    <key name="custom-wallpaper-path" type="s">
+      <default>''</default>
+      <summary>Custom lock screen wallpaper path</summary>
+      <description>Absolute path to a local image file used as the lock screen wallpaper.</description>
+    </key>
+    <key name="custom-wallpaper-fit" type="s">
+      <choices>
+        <choice value="cover"/>
+        <choice value="contain"/>
+      </choices>
+      <default>'cover'</default>
+      <summary>Custom lock screen wallpaper fit</summary>
+      <description>Cover fills each monitor without distortion. Contain shows the whole image and letterboxes if needed.</description>
+    </key>
+    <key name="custom-wallpaper-scrim" type="d">
+      <range min="0.0" max="0.7"/>
+      <default>0.28</default>
+      <summary>Custom lock screen wallpaper darkening</summary>
+      <description>Subtle dark scrim over the custom wallpaper so the clock and unlock controls stay readable.</description>
+    </key>
   </schema>
 </schemalist>

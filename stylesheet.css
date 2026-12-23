@@ -7,6 +7,12 @@
   opacity: 0;
 }
 
+.macos-lockscreen-wallpaper-group,
+.macos-lockscreen-wallpaper,
+.macos-lockscreen-wallpaper-scrim {
+  background-repeat: no-repeat;
+}
+
 .macos-lockscreen-clock-block {
   spacing: 6px;
 }

@@ -8,7 +8,7 @@ ZIP := $(DIST)/$(UUID).shell-extension.zip
 JS_FILES := extension.js prefs.js $(wildcard src/*.js)
 CSS_FILES := stylesheet.css
 
-.PHONY: all schemas zip check check-metadata check-schema check-syntax check-css check-zip install clean
+.PHONY: all schemas zip check check-metadata check-schema check-syntax check-css check-unit check-zip install clean
 
 all: zip
 
@@ -50,7 +50,10 @@ families=re.findall(r"font-family:\\s*([^;]+);", css); \
 assert all("," not in fam for fam in families), families; \
 print("stylesheet.css: ok")'
 
-check: check-metadata check-schema check-syntax check-css
+check-unit:
+	node --test tests/*.test.mjs
+
+check: check-metadata check-schema check-syntax check-css check-unit
 
 zip: check
 	rm -rf $(PACK) $(ZIP)
@@ -67,7 +70,8 @@ need=["metadata.json","extension.js","prefs.js","stylesheet.css", \
 "schemas/org.gnome.shell.extensions.macos-lockscreen.gschema.xml", \
 "schemas/gschemas.compiled","src/constants.js","src/clockWidget.js", \
 "src/userBlock.js","src/authStyler.js","src/panelStyler.js", \
-"src/unlockLayout.js","src/lockScreenManager.js"]; \
+"src/unlockLayout.js","src/lockScreenManager.js", \
+"src/wallpaperSettings.js","src/wallpaperRenderer.js"]; \
 missing=[n for n in need if n not in names]; \
 assert not missing, missing; \
 print("zip contents: ok"); \

@@ -7,6 +7,7 @@ The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large s
 ## Features
 
 - Crisp, unblurred lock screen wallpaper (GNOME's default lock screen blur is removed)
+- Optional custom lock screen wallpaper chosen from a local image file
 - Transparent top bar with empty left/center and optional white status items on the right
 - Upper-center locale-aware date and large clock with a round-dotted colon
 - 12-hour / 24-hour clock that follows the system setting, with an optional override
@@ -44,7 +45,7 @@ Useful targets:
 
 ```bash
 make schemas     # compile schemas/gschemas.compiled
-make check       # metadata, schema, JS syntax, and CSS checks
+make check       # metadata, schema, JS syntax, CSS, and unit tests
 make check-zip   # build and verify the installable archive
 make clean
 ```
@@ -94,6 +95,7 @@ Available settings:
 - Clock format: system default, 12-hour, or 24-hour
 - Show or hide the logged-in badge
 - Show or hide top-right status items
+- Custom lock screen wallpaper: enable it, choose a PNG/JPEG/WebP/BMP/GIF image, set Cover or Contain, adjust darkening, or Clear to restore the default background
 
 ## Disable and uninstall
 
