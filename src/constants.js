@@ -27,6 +27,10 @@ export const SETTINGS_KEYS = {
     clockFormat: 'clock-format',
     showLoggedInBadge: 'show-logged-in-badge',
     showStatusItems: 'show-status-items',
+    customWallpaperEnabled: 'custom-wallpaper-enabled',
+    customWallpaperPath: 'custom-wallpaper-path',
+    customWallpaperFit: 'custom-wallpaper-fit',
+    customWallpaperScrim: 'custom-wallpaper-scrim',
 };
 
 export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';

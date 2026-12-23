@@ -13,6 +13,7 @@ import * as UnlockDialogModule from 'resource:///org/gnome/shell/ui/unlockDialog
 import {PASSWORD_HINT} from './src/constants.js';
 import {LockScreenManager, stripLockScreenBlur} from './src/lockScreenManager.js';
 import {PanelStyler} from './src/panelStyler.js';
+import {applyLockScreenWallpaper} from './src/wallpaperRenderer.js';
 
 export default class MacOSLockScreenExtension extends Extension {
     enable() {
@@ -64,7 +65,18 @@ export default class MacOSLockScreenExtension extends Extension {
             };
         });
 
+        this._injectionManager.overrideMethod(proto, '_updateBackgrounds', originalMethod => {
+            return function (...args) {
+                originalMethod.apply(this, args);
+                stripLockScreenBlur(this);
+                if (this._macosLockScreen)
+                    applyLockScreenWallpaper(this, manager.getSettings());
+            };
+        });
+
         // Never re-apply GNOME's lock-screen blur radius on Intel GPUs.
+        // Wallpaper overlays sit above the background widgets, so a scale
+        // change only needs the blur stripped again.
         this._injectionManager.overrideMethod(proto, '_updateBackgroundEffects', _originalMethod => {
             return function () {
                 stripLockScreenBlur(this);

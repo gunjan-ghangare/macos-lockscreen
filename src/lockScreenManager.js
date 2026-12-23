@@ -20,6 +20,10 @@ import {
 } from './constants.js';
 import {MacOSStackLayout, MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
+import {
+    applyLockScreenWallpaper,
+    clearLockScreenWallpaper,
+} from './wallpaperRenderer.js';
 
 function findMainBox(dialog) {
     if (!dialog)
@@ -103,6 +107,10 @@ export class LockScreenManager {
         return this._dialog;
     }
 
+    getSettings() {
+        return this._settings;
+    }
+
     isPasswordVisible() {
         return this._isPasswordVisible;
     }
@@ -163,6 +171,12 @@ export class LockScreenManager {
             dialog.disconnectObject(this);
         } catch {
             // Dialog may already be destroyed; never disconnect stale IDs.
+        }
+
+        try {
+            clearLockScreenWallpaper(dialog);
+        } catch {
+            // Ignore destroyed actors.
         }
 
         if (state) {
@@ -243,6 +257,7 @@ export class LockScreenManager {
         this._clock?.applySettings();
         this._userBlock?.syncSettings();
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
+        applyLockScreenWallpaper(this._dialog, this._settings);
     }
 
     onAuthPromptReady(dialog) {
@@ -320,6 +335,7 @@ export class LockScreenManager {
             throw new Error('UnlockDialog main box was not found');
 
         stripLockScreenBlur(dialog);
+        applyLockScreenWallpaper(dialog, this._settings);
 
         dialog.add_style_class_name(DIALOG_CLASS);
 
