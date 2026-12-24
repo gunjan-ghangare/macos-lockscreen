@@ -82,12 +82,14 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._artUrl = '';
         this._artRequestId = 0;
 
-        this._artBin = new St.Widget({
+        this._artBin = new St.Bin({
             style_class: 'macos-lockscreen-album-art',
-            layout_manager: new Clutter.BinLayout(),
             width: ART_SIZE,
             height: ART_SIZE,
+            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            x_fill: false,
+            y_fill: false,
             clip_to_allocation: true,
         });
         this._artFallback = new St.Icon({
@@ -96,8 +98,9 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             icon_size: 22,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            style: 'color: rgba(255, 255, 255, 0.92);',
         });
-        this._artBin.add_child(this._artFallback);
+        this._artBin.child = this._artFallback;
         this.add_child(this._artBin);
 
         this._meta = new St.BoxLayout({
@@ -159,6 +162,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             child: new St.Icon({
                 icon_name: iconName,
                 icon_size: 14,
+                style: 'color: rgba(255, 255, 255, 0.92);',
             }),
         });
         button.connectObject('clicked', callback, this);
@@ -331,6 +335,8 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
     _showFallbackArt() {
         this._artBin.style = null;
+        this._artBin.x_fill = false;
+        this._artBin.y_fill = false;
         this._artFallback.show();
     }
 
@@ -341,8 +347,10 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         }
 
         const uri = Gio.File.new_for_path(path).get_uri();
-        this._artBin.style = `background-image: url("${uri}"); background-size: cover;`;
         this._artFallback.hide();
+        this._artBin.x_fill = true;
+        this._artBin.y_fill = true;
+        this._artBin.style = `background-image: url("${uri}"); background-size: cover; background-repeat: no-repeat;`;
     }
 
     _updateArt(artUrl) {

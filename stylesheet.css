@@ -285,8 +285,16 @@
   min-width: 168px;
 }
 
+.macos-lockscreen-weather-icon,
+.macos-lockscreen-weather StIcon,
+.macos-lockscreen-album-art-fallback,
+.macos-lockscreen-album-art StIcon,
+.macos-lockscreen-now-playing-button,
+.macos-lockscreen-now-playing-button StIcon {
+  color: rgba(255, 255, 255, 0.92);
+}
+
 .macos-lockscreen-weather-icon {
-  color: #ffffff;
   icon-size: 28px;
 }
 
@@ -323,7 +331,7 @@
 }
 
 .macos-lockscreen-album-art-fallback {
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .macos-lockscreen-now-playing-meta {

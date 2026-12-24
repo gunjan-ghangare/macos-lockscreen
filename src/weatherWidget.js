@@ -50,6 +50,7 @@ class MacOSWeatherWidget extends St.BoxLayout {
             icon_name: 'weather-few-clouds-symbolic',
             icon_size: 28,
             y_align: Clutter.ActorAlign.CENTER,
+            style: 'color: rgba(255, 255, 255, 0.92);',
         });
         this.add_child(this._icon);
 
