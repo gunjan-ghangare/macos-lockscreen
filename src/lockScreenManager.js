@@ -20,6 +20,7 @@ import {
 } from './constants.js';
 import {MacOSStackLayout, MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
+import {MacOSWidgetRow} from './widgetRow.js';
 import {
     applyLockScreenWallpaper,
     clearLockScreenWallpaper,
@@ -95,6 +96,7 @@ export class LockScreenManager {
         this._userBlock = null;
         this._idleHint = null;
         this._escHint = null;
+        this._widgetRow = null;
         this._originalLayout = null;
         this._originalStackLayout = null;
         this._authStyler = new AuthStyler();
@@ -216,7 +218,7 @@ export class LockScreenManager {
                 // Ignore destroyed actors.
             }
 
-            for (const actor of [state.clock, state.userBlock, state.idleHint, state.escHint]) {
+            for (const actor of [state.clock, state.widgetRow, state.userBlock, state.idleHint, state.escHint]) {
                 try {
                     actor?.destroy();
                 } catch {
@@ -256,6 +258,7 @@ export class LockScreenManager {
 
         this._clock?.applySettings();
         this._userBlock?.syncSettings();
+        this._widgetRow?.syncSettings();
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
         applyLockScreenWallpaper(this._dialog, this._settings);
     }
@@ -368,8 +371,10 @@ export class LockScreenManager {
             opacity: 0,
             reactive: false,
         });
+        const widgetRow = new MacOSWidgetRow(this._settings);
 
         mainBox.add_child(clock);
+        mainBox.add_child(widgetRow);
         mainBox.add_child(userBlock);
         mainBox.add_child(idleHint);
         mainBox.add_child(escHint);
@@ -382,12 +387,13 @@ export class LockScreenManager {
             userBlock,
             idleHint,
             escHint,
+            widgetRow,
             originalLayout,
             originalStackLayout,
             pillBox: null,
         };
         mainBox.layout_manager = new MacOSUnlockLayout(
-            dialog, clock, userBlock, idleHint, escHint);
+            dialog, clock, userBlock, idleHint, escHint, widgetRow);
 
         try {
             if (dialog._stack)
@@ -404,6 +410,7 @@ export class LockScreenManager {
         this._userBlock = userBlock;
         this._idleHint = idleHint;
         this._escHint = escHint;
+        this._widgetRow = widgetRow;
         this._originalLayout = originalLayout;
         this._originalStackLayout = originalStackLayout;
         this._isPasswordVisible = false;
@@ -433,6 +440,7 @@ export class LockScreenManager {
         this._userBlock = null;
         this._idleHint = null;
         this._escHint = null;
+        this._widgetRow = null;
         this._originalLayout = null;
         this._originalStackLayout = null;
         this._isPasswordVisible = false;

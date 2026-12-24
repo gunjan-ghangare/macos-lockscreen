@@ -18,6 +18,7 @@ import {
     PILL_HEIGHT,
     PILL_WIDTH,
 } from './constants.js';
+import {placeWidgetRow} from './widgetLayout.js';
 
 export const MacOSStackLayout = GObject.registerClass(
 class MacOSStackLayout extends Clutter.LayoutManager {
@@ -65,7 +66,7 @@ class MacOSStackLayout extends Clutter.LayoutManager {
 
 export const MacOSUnlockLayout = GObject.registerClass(
 class MacOSUnlockLayout extends Clutter.LayoutManager {
-    _init(dialog, clockBlock, userBlock, idleHint, escHint) {
+    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgetRow) {
         super._init();
 
         this._dialog = dialog;
@@ -73,6 +74,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._userBlock = userBlock;
         this._idleHint = idleHint;
         this._escHint = escHint;
+        this._widgetRow = widgetRow;
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
@@ -98,9 +100,10 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         const escY = screenHeight - BOTTOM_MARGIN - ESC_HINT_HEIGHT;
         const pillY = escY - AUTH_GAP - PILL_HEIGHT;
         const userY = pillY - AUTH_GAP - userNatHeight;
+        const userTop = Math.max(topOffset + 16, userY);
 
         actorBox.x1 = Math.floor((screenWidth - userNatWidth) / 2);
-        actorBox.y1 = Math.max(topOffset + 16, userY);
+        actorBox.y1 = userTop;
         actorBox.x2 = actorBox.x1 + userNatWidth;
         actorBox.y2 = actorBox.y1 + userNatHeight;
         this._userBlock.allocate(actorBox);
@@ -137,13 +140,35 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._dialog._stack.allocate(actorBox);
 
         const [, clockNatHeight] = this._clockBlock.get_preferred_height(-1);
+        let widgetBottom = topOffset + clockNatHeight;
+        if (this._widgetRow?.visible) {
+            const [, rowNatHeight] = this._widgetRow.get_preferred_height(-1);
+            const [, rowNatWidth] = this._widgetRow.get_preferred_width(-1);
+            const placed = placeWidgetRow({
+                screenWidth,
+                screenHeight,
+                clockBottom: topOffset + clockNatHeight,
+                userTop,
+                rowWidth: rowNatWidth,
+                rowHeight: rowNatHeight,
+            });
+            actorBox.x1 = placed.x;
+            actorBox.y1 = placed.y;
+            actorBox.x2 = placed.x + placed.width;
+            actorBox.y2 = placed.y + placed.height;
+            this._widgetRow.allocate(actorBox);
+            widgetBottom = placed.y + placed.height;
+        } else if (this._widgetRow) {
+            this._allocateHidden(this._widgetRow, actorBox);
+        }
+
         const notifications = this._dialog._notificationsBox;
         if (notifications?.visible) {
             const [, notificationsNatHeight] = notifications.get_preferred_height(-1);
             const [, notificationsNatWidth] = notifications.get_preferred_width(-1);
             const maxHeight = Math.min(notificationsNatHeight, Math.round(screenHeight * 0.2));
             actorBox.x1 = Math.floor((screenWidth - notificationsNatWidth) / 2);
-            actorBox.y1 = Math.max(topOffset + clockNatHeight + 8, userY - maxHeight - 12);
+            actorBox.y1 = Math.max(widgetBottom + 8, userTop - maxHeight - 12);
             actorBox.x2 = actorBox.x1 + notificationsNatWidth;
             actorBox.y2 = actorBox.y1 + maxHeight;
             notifications.allocate(actorBox);
