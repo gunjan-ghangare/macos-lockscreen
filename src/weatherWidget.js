@@ -1,6 +1,6 @@
 /* macos-lockscreen@gunjan-ghangare
- * Compact translucent weather card. Shows the last cached reading immediately
- * and refreshes Open-Meteo in the background about every 30 minutes.
+ * Borderless lock screen weather panel. Shows the last cached reading
+ * immediately and refreshes Open-Meteo in the background about every 30 minutes.
  */
 
 import Clutter from 'gi://Clutter';
@@ -25,14 +25,54 @@ import {
     weatherDisplayState,
 } from './weatherSettings.js';
 
+const RANGE_WIDTH = 118;
+
+function makeLabel(styleClass, text = '') {
+    return new St.Label({
+        style_class: styleClass,
+        text,
+        y_align: Clutter.ActorAlign.CENTER,
+    });
+}
+
+function makeIcon(iconName, size, styleClass) {
+    return new St.Icon({
+        style_class: styleClass,
+        icon_name: iconName,
+        icon_size: size,
+        y_align: Clutter.ActorAlign.CENTER,
+        style: 'color: rgba(255, 255, 255, 0.92);',
+    });
+}
+
+function makeDetail(iconName, caption) {
+    const row = new St.BoxLayout({
+        style_class: 'macos-lockscreen-weather-detail',
+        orientation: Clutter.Orientation.HORIZONTAL,
+        y_align: Clutter.ActorAlign.CENTER,
+    });
+    const icon = makeIcon(iconName, 12, 'macos-lockscreen-weather-detail-icon');
+    const text = new St.BoxLayout({
+        orientation: Clutter.Orientation.VERTICAL,
+        y_align: Clutter.ActorAlign.CENTER,
+    });
+    const captionLabel = makeLabel('macos-lockscreen-weather-detail-caption', caption);
+    const valueLabel = makeLabel('macos-lockscreen-weather-detail-value', '—');
+    text.add_child(captionLabel);
+    text.add_child(valueLabel);
+    row.add_child(icon);
+    row.add_child(text);
+    return {row, captionLabel, valueLabel};
+}
+
 export const MacOSWeatherWidget = GObject.registerClass(
 class MacOSWeatherWidget extends St.BoxLayout {
     _init(settings) {
         super._init({
-            style_class: 'macos-lockscreen-widget macos-lockscreen-weather',
-            orientation: Clutter.Orientation.HORIZONTAL,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
+            style_class: 'macos-lockscreen-weather',
+            orientation: Clutter.Orientation.VERTICAL,
+            x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.START,
             reactive: false,
             track_hover: false,
         });
@@ -45,38 +85,97 @@ class MacOSWeatherWidget extends St.BoxLayout {
         this._fetching = false;
         this._placeCache = null;
 
-        this._icon = new St.Icon({
-            style_class: 'macos-lockscreen-weather-icon',
-            icon_name: 'weather-few-clouds-symbolic',
-            icon_size: 28,
+        const locationRow = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-location',
+            orientation: Clutter.Orientation.HORIZONTAL,
             y_align: Clutter.ActorAlign.CENTER,
-            style: 'color: rgba(255, 255, 255, 0.92);',
         });
-        this.add_child(this._icon);
+        this._pinIcon = makeIcon('mark-location-symbolic', 12, 'macos-lockscreen-weather-pin');
+        this._cityLabel = makeLabel('macos-lockscreen-weather-city', 'Nagpur');
+        locationRow.add_child(this._pinIcon);
+        locationRow.add_child(this._cityLabel);
+        this.add_child(locationRow);
 
-        this._text = new St.BoxLayout({
-            style_class: 'macos-lockscreen-weather-text',
+        const mainRow = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-main',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._tempLabel = makeLabel('macos-lockscreen-weather-temp', '—°');
+        this._icon = makeIcon('weather-few-clouds-symbolic', 36, 'macos-lockscreen-weather-icon');
+        this._icon.x_expand = true;
+        this._icon.x_align = Clutter.ActorAlign.END;
+        mainRow.add_child(this._tempLabel);
+        mainRow.add_child(this._icon);
+        this.add_child(mainRow);
+
+        this._conditionLabel = makeLabel('macos-lockscreen-weather-condition', 'Weather');
+        this.add_child(this._conditionLabel);
+
+        const rangeRow = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-range',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._minLabel = makeLabel('macos-lockscreen-weather-range-label', '—°');
+        this._rangeTrack = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-range-track',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            width: RANGE_WIDTH,
+            height: 4,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._rangeFill = new St.Widget({
+            style_class: 'macos-lockscreen-weather-range-fill',
+            width: Math.round(RANGE_WIDTH * 0.5),
+            height: 4,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._rangeTrack.add_child(this._rangeFill);
+        this._maxLabel = makeLabel('macos-lockscreen-weather-range-label', '—°');
+        rangeRow.add_child(this._minLabel);
+        rangeRow.add_child(this._rangeTrack);
+        rangeRow.add_child(this._maxLabel);
+        this.add_child(rangeRow);
+
+        const grid = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-grid',
             orientation: Clutter.Orientation.VERTICAL,
-            y_align: Clutter.ActorAlign.CENTER,
-            x_expand: true,
         });
-        this.add_child(this._text);
+        this._feels = makeDetail('weather-few-clouds-symbolic', 'Feels like');
+        this._humidity = makeDetail('weather-showers-symbolic', 'Humidity');
+        this._wind = makeDetail('weather-windy-symbolic', 'Wind');
+        this._uv = makeDetail('weather-clear-symbolic', 'UV index');
+        this._cloud = makeDetail('weather-overcast-symbolic', 'Cloud cover');
+        this._sixth = makeDetail('weather-few-clouds-symbolic', 'Dew point');
+        for (const pair of [
+            [this._feels, this._humidity],
+            [this._wind, this._uv],
+            [this._cloud, this._sixth],
+        ]) {
+            const row = new St.BoxLayout({
+                orientation: Clutter.Orientation.HORIZONTAL,
+                style_class: 'macos-lockscreen-weather-grid-row',
+            });
+            pair[0].row.x_expand = true;
+            pair[1].row.x_expand = true;
+            row.add_child(pair[0].row);
+            row.add_child(pair[1].row);
+            grid.add_child(row);
+        }
+        this.add_child(grid);
 
-        this._tempLabel = new St.Label({
-            style_class: 'macos-lockscreen-weather-temp',
-            text: '--°C',
+        const sunRow = new St.BoxLayout({
+            style_class: 'macos-lockscreen-weather-sun',
+            orientation: Clutter.Orientation.HORIZONTAL,
         });
-        this._conditionLabel = new St.Label({
-            style_class: 'macos-lockscreen-weather-condition',
-            text: 'Weather',
-        });
-        this._cityLabel = new St.Label({
-            style_class: 'macos-lockscreen-weather-city',
-            text: 'Nagpur',
-        });
-        this._text.add_child(this._tempLabel);
-        this._text.add_child(this._conditionLabel);
-        this._text.add_child(this._cityLabel);
+        this._sunrise = makeDetail('weather-clear-symbolic', 'Sunrise');
+        this._sunset = makeDetail('weather-clear-night-symbolic', 'Sunset');
+        this._sunrise.row.x_expand = true;
+        this._sunset.row.x_expand = true;
+        sunRow.add_child(this._sunrise.row);
+        sunRow.add_child(this._sunset.row);
+        this.add_child(sunRow);
 
         this._settings.connectObject('changed', () => this.syncSettings(), this);
         this.connectObject('destroy', () => this._onDestroy(), this);
@@ -103,10 +202,23 @@ class MacOSWeatherWidget extends St.BoxLayout {
         this._tempLabel.text = state.temperatureText;
         this._conditionLabel.text = state.condition;
         this._cityLabel.text = state.city;
+        this._minLabel.text = state.tempMinText;
+        this._maxLabel.text = state.tempMaxText;
+        this._rangeFill.set_width(Math.max(4, Math.round(RANGE_WIDTH * state.rangeFraction)));
+        this._feels.valueLabel.text = state.feelsLikeText;
+        this._humidity.valueLabel.text = state.humidityText;
+        this._wind.valueLabel.text = state.windText;
+        this._uv.valueLabel.text = state.uvText;
+        this._cloud.valueLabel.text = state.cloudText;
+        this._sixth.captionLabel.text = state.sixthLabel;
+        this._sixth.valueLabel.text = state.sixthValue;
+        this._sunrise.valueLabel.text = state.sunriseText;
+        this._sunset.valueLabel.text = state.sunsetText;
+
         if (state.mode === 'unavailable')
-            this.add_style_class_name('macos-lockscreen-widget-unavailable');
+            this.add_style_class_name('macos-lockscreen-weather-unavailable');
         else
-            this.remove_style_class_name('macos-lockscreen-widget-unavailable');
+            this.remove_style_class_name('macos-lockscreen-weather-unavailable');
 
         if (!isWeatherCacheFresh(cache, {city, unit}))
             this._refreshWeather();
@@ -160,13 +272,10 @@ class MacOSWeatherWidget extends St.BoxLayout {
                 city,
                 resolvedName: place.name,
                 unit,
-                temperature: parsed.temperature,
-                condition: parsed.condition,
-                iconName: parsed.iconName,
-                weatherCode: parsed.weatherCode,
                 fetchedAt: Date.now(),
                 latitude: place.latitude,
                 longitude: place.longitude,
+                ...parsed,
             }));
         } catch (e) {
             if (!this._destroyed && e?.message !== 'cancelled')

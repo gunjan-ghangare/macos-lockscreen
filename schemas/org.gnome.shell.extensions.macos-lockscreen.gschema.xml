@@ -104,5 +104,91 @@
       <summary>Hide notifications until Ctrl+N</summary>
       <description>Keep lock screen notifications hidden until Ctrl+N is pressed. Notifications hide again the next time the screen locks.</description>
     </key>
+    <key name="system-widget-enabled" type="b">
+      <default>true</default>
+      <summary>Show the lock screen System widget</summary>
+      <description>Show load average, battery, memory, uptime, and network status on the lock screen.</description>
+    </key>
+    <key name="weather-position" type="s">
+      <choices>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+        <choice value="below-clock"/>
+        <choice value="center"/>
+        <choice value="left-side"/>
+        <choice value="right-side"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-right"/>
+      </choices>
+      <default>'bottom-left'</default>
+      <summary>Weather widget position</summary>
+      <description>Preset placement for the Weather widget on the lock screen.</description>
+    </key>
+    <key name="weather-offset-x" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>Weather widget horizontal offset</summary>
+      <description>Fine-tune Weather placement left or right, in pixels, from -400 to 400.</description>
+    </key>
+    <key name="weather-offset-y" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>Weather widget vertical offset</summary>
+      <description>Fine-tune Weather placement up or down, in pixels, from -400 to 400.</description>
+    </key>
+    <key name="system-position" type="s">
+      <choices>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+        <choice value="below-clock"/>
+        <choice value="center"/>
+        <choice value="left-side"/>
+        <choice value="right-side"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-right"/>
+      </choices>
+      <default>'center'</default>
+      <summary>System widget position</summary>
+      <description>Preset placement for the System widget on the lock screen.</description>
+    </key>
+    <key name="system-offset-x" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>System widget horizontal offset</summary>
+      <description>Fine-tune System placement left or right, in pixels, from -400 to 400.</description>
+    </key>
+    <key name="system-offset-y" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>System widget vertical offset</summary>
+      <description>Fine-tune System placement up or down, in pixels, from -400 to 400.</description>
+    </key>
+    <key name="now-playing-position" type="s">
+      <choices>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+        <choice value="below-clock"/>
+        <choice value="center"/>
+        <choice value="left-side"/>
+        <choice value="right-side"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-right"/>
+      </choices>
+      <default>'center'</default>
+      <summary>Now Playing widget position</summary>
+      <description>Preset placement for the Now Playing widget on the lock screen.</description>
+    </key>
+    <key name="now-playing-offset-x" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>Now Playing widget horizontal offset</summary>
+      <description>Fine-tune Now Playing placement left or right, in pixels, from -400 to 400.</description>
+    </key>
+    <key name="now-playing-offset-y" type="i">
+      <range min="-400" max="400"/>
+      <default>0</default>
+      <summary>Now Playing widget vertical offset</summary>
+      <description>Fine-tune Now Playing placement up or down, in pixels, from -400 to 400.</description>
+    </key>
   </schema>
 </schemalist>

@@ -8,19 +8,31 @@ import {
     filePathFromArtUrl,
     imageExtensionFromBytes,
     imageExtensionFromMime,
+    formatMediaTime,
     isMprisBusName,
     nowPlayingLabels,
     parseDataImageUri,
     parseMprisMetadata,
     pickActivePlayer,
     playbackIconName,
+    playbackProgress,
     shouldReloadAlbumArt,
     shouldShowNowPlaying,
 } from '../src/mediaHelpers.js';
 import {
+    DEFAULT_WIDGET_POSITIONS,
+    WIDGET_POSITIONS,
+    clampWidgetOffset,
     estimateLaptopLayout,
-    placeWidgetRow,
+    normalizeWidgetPosition,
+    placeLockWidgets,
+    placeWidget,
 } from '../src/widgetLayout.js';
+import {
+    hasRealTrackTitle,
+    isRawMprisInstanceName,
+    isUsableNowPlayingPlayer,
+} from '../src/mediaHelpers.js';
 
 test('detects MPRIS names and parses metadata', () => {
     assert.equal(isMprisBusName('org.mpris.MediaPlayer2.spotify'), true);
@@ -135,14 +147,138 @@ test('picks a playing player and hides when nothing is active', () => {
     assert.equal(nowPlayingLabels(playing).title, 'Live Track');
 });
 
-test('places the widget row between the clock and user block on laptop screens', () => {
+test('ignores idle KDE Connect players and never shows raw MPRIS instance names', () => {
+    const kdeIdle = {
+        busName: 'org.mpris.MediaPlayer2.kdeconnect.mpris_363f6abc',
+        playbackStatus: 'Paused',
+        identity: 'kdeconnect.mpris_363f6abc',
+        metadata: {},
+    };
+    const kdePlayingEmpty = {
+        busName: 'org.mpris.MediaPlayer2.kdeconnect.mpris_363f6abc',
+        playbackStatus: 'Playing',
+        identity: 'kdeconnect.mpris_363f6abc',
+        metadata: {'xesam:artist': 'kdeconnect.mpris_363f6abc'},
+    };
+    const spotify = {
+        busName: 'org.mpris.MediaPlayer2.spotify',
+        playbackStatus: 'Playing',
+        identity: 'Spotify',
+        metadata: {'xesam:title': 'Nightcall', 'xesam:artist': 'Kavinsky'},
+    };
+
+    assert.equal(isRawMprisInstanceName('kdeconnect.mpris_363f6abc'), true);
+    assert.equal(isRawMprisInstanceName('Spotify'), false);
+    assert.equal(hasRealTrackTitle(kdeIdle.metadata), false);
+    assert.equal(isUsableNowPlayingPlayer(kdeIdle), false);
+    assert.equal(isUsableNowPlayingPlayer(kdePlayingEmpty), false);
+    assert.equal(isUsableNowPlayingPlayer({
+        playbackStatus: 'Playing',
+        identity: 'kdeconnect.mpris_363f6abc',
+        metadata: {'xesam:title': 'kdeconnect.mpris_363f6abc'},
+    }), false);
+    assert.equal(pickActivePlayer([kdeIdle, kdePlayingEmpty]), null);
+    assert.equal(pickActivePlayer([kdePlayingEmpty, spotify]).busName, spotify.busName);
+    assert.equal(shouldShowNowPlaying({enabled: true, player: kdeIdle}), false);
+    assert.equal(nowPlayingLabels(kdePlayingEmpty).title, 'Now Playing');
+    assert.equal(nowPlayingLabels(kdePlayingEmpty).artist, '');
+    assert.equal(nowPlayingLabels({
+        identity: 'kdeconnect.mpris_363f6abc',
+        metadata: {'xesam:title': 'Nightcall'},
+    }).artist, '');
+    assert.equal(formatMediaTime(171_000_000), '2:51');
+    assert.equal(formatMediaTime(217_000_000), '3:37');
+    assert.equal(playbackProgress(171_000_000, 217_000_000) > 0.78, true);
+    assert.equal(parseMprisMetadata({
+        'xesam:title': 'Die On This Hill',
+        'xesam:album': 'Album',
+        'mpris:length': 217_000_000,
+    }).album, 'Album');
+});
+
+test('places every widget preset on screen and clamps offsets', () => {
+    assert.equal(normalizeWidgetPosition('nope'), 'center');
+    assert.equal(normalizeWidgetPosition('nope', 'bottom-left'), 'bottom-left');
+    assert.equal(clampWidgetOffset(-999), -400);
+    assert.equal(clampWidgetOffset(999), 400);
+    assert.equal(clampWidgetOffset('12.6'), 13);
+    assert.equal(DEFAULT_WIDGET_POSITIONS.weather, 'bottom-left');
+    assert.equal(DEFAULT_WIDGET_POSITIONS.system, 'center');
+    assert.equal(DEFAULT_WIDGET_POSITIONS.nowPlaying, 'center');
+
     for (const [width, height] of [[1920, 1080], [1366, 768]]) {
         const layout = estimateLaptopLayout(width, height);
-        const placed = placeWidgetRow(layout);
-        assert.equal(placed.overlapsClock, false, `${width}x${height} overlaps clock`);
-        assert.equal(placed.overlapsUser, false, `${width}x${height} overlaps user block`);
-        assert.equal(placed.fitsScreen, true, `${width}x${height} leaves the screen`);
-        assert.ok(placed.y > layout.clockBottom);
-        assert.ok(placed.y + placed.height < layout.userTop);
+        for (const position of WIDGET_POSITIONS) {
+            const placed = placeWidget({
+                ...layout,
+                width: 248,
+                height: 132,
+                position,
+            });
+            assert.equal(placed.fitsScreen, true, `${position} ${width}x${height} clips`);
+            assert.equal(placed.overlapsUser, false, `${position} overlaps user block`);
+            assert.ok(placed.x >= 16);
+            assert.ok(placed.y >= 40);
+            assert.ok(placed.x + placed.width <= width - 16);
+            assert.ok(placed.y + placed.height <= height - 16);
+        }
+
+        const nudged = placeWidget({
+            ...layout,
+            position: 'center',
+            width: 248,
+            height: 132,
+            offsetX: 400,
+            offsetY: 400,
+        });
+        assert.equal(nudged.fitsScreen, true);
+        assert.equal(nudged.overlapsUser, false);
+
+        const defaults = placeLockWidgets({
+            ...layout,
+            weather: {
+                visible: true,
+                width: layout.weatherWidth,
+                height: layout.weatherHeight,
+                position: 'bottom-left',
+            },
+            system: {
+                visible: true,
+                width: layout.systemWidth,
+                height: layout.systemHeight,
+                position: 'center',
+            },
+            nowPlaying: {
+                visible: true,
+                width: layout.nowPlayingWidth,
+                height: layout.nowPlayingHeight,
+                position: 'center',
+            },
+        });
+        assert.equal(defaults.weather.fitsScreen, true);
+        assert.equal(defaults.system.fitsScreen, true);
+        assert.equal(defaults.nowPlaying.fitsScreen, true);
+        assert.equal(defaults.weather.overlapsUser, false);
+        assert.equal(defaults.system.overlapsUser, false);
+        assert.equal(defaults.nowPlaying.overlapsUser, false);
+        assert.ok(defaults.weather.x < defaults.system.x);
+        assert.ok(defaults.system.y + defaults.system.height <= defaults.nowPlaying.y);
+        assert.ok(defaults.system.y >= layout.clockBottom);
+        assert.ok(defaults.nowPlaying.y + defaults.nowPlaying.height <= layout.userTop);
+
+        const topLeft = placeWidget({
+            ...layout,
+            position: 'top-left',
+            width: 220,
+            height: 120,
+        });
+        const topRight = placeWidget({
+            ...layout,
+            position: 'top-right',
+            width: 220,
+            height: 120,
+        });
+        assert.ok(topLeft.x < topRight.x);
+        assert.equal(topLeft.y, topRight.y);
     }
 });

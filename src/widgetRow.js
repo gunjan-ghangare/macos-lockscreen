@@ -1,14 +1,10 @@
 /* macos-lockscreen@gunjan-ghangare
- * Horizontal row that holds the Weather and Now Playing cards.
- * A single widget failure is logged and skipped so the rest of the lock
- * screen restyle can continue.
+ * Creates the Weather, System, and Now Playing widgets independently so a
+ * single widget failure cannot break the rest of the lock screen restyle.
  */
 
-import Clutter from 'gi://Clutter';
-import GObject from 'gi://GObject';
-import St from 'gi://St';
-
 import {MacOSNowPlayingWidget} from './nowPlayingWidget.js';
+import {MacOSSystemWidget} from './systemWidget.js';
 import {MacOSWeatherWidget} from './weatherWidget.js';
 
 function createWidget(factory, label) {
@@ -20,51 +16,60 @@ function createWidget(factory, label) {
     }
 }
 
-export const MacOSWidgetRow = GObject.registerClass(
-class MacOSWidgetRow extends St.BoxLayout {
-    _init(settings) {
-        super._init({
-            style_class: 'macos-lockscreen-widget-row',
-            orientation: Clutter.Orientation.HORIZONTAL,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-            reactive: true,
-            track_hover: false,
-        });
-
+export class MacOSLockWidgets {
+    constructor(settings) {
         this._settings = settings;
-        this._weather = createWidget(() => new MacOSWeatherWidget(settings), 'Weather');
-        this._nowPlaying = createWidget(() => new MacOSNowPlayingWidget(settings), 'Now Playing');
-        if (this._weather)
-            this.add_child(this._weather);
-        if (this._nowPlaying)
-            this.add_child(this._nowPlaying);
+        this.weather = createWidget(() => new MacOSWeatherWidget(settings), 'Weather');
+        this.system = createWidget(() => new MacOSSystemWidget(settings), 'System');
+        this.nowPlaying = createWidget(() => new MacOSNowPlayingWidget(settings), 'Now Playing');
+    }
 
-        this._settings.connectObject('changed', () => this.syncSettings(), this);
-        this.connectObject('destroy', () => this._onDestroy(), this);
-        this.syncSettings();
+    get actors() {
+        return [this.weather, this.system, this.nowPlaying].filter(Boolean);
+    }
+
+    get visible() {
+        return this.actors.some(actor => actor.visible);
     }
 
     syncSettings() {
-        try {
-            this._weather?.syncSettings();
-        } catch (e) {
-            logError(e, 'macOS Lock Screen: Weather widget update failed');
+        for (const [actor, label] of [
+            [this.weather, 'Weather'],
+            [this.system, 'System'],
+            [this.nowPlaying, 'Now Playing'],
+        ]) {
+            try {
+                actor?.syncSettings();
+            } catch (e) {
+                logError(e, `macOS Lock Screen: ${label} widget update failed`);
+            }
         }
-
-        try {
-            this._nowPlaying?.syncSettings();
-        } catch (e) {
-            logError(e, 'macOS Lock Screen: Now Playing widget update failed');
-        }
-
-        this.visible = Boolean(this._weather?.visible || this._nowPlaying?.visible);
-        this.reactive = Boolean(this._nowPlaying?.visible);
     }
 
-    _onDestroy() {
+    setActive(active) {
+        try {
+            this.system?.setActive(active);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: System widget timer update failed');
+        }
+        try {
+            this.nowPlaying?.setActive(active);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: Now Playing timer update failed');
+        }
+    }
+
+    destroy() {
+        for (const actor of this.actors) {
+            try {
+                actor.destroy();
+            } catch {
+                // Actor may already be destroyed.
+            }
+        }
+        this.weather = null;
+        this.system = null;
+        this.nowPlaying = null;
         this._settings = null;
-        this._weather = null;
-        this._nowPlaying = null;
     }
-});
+}

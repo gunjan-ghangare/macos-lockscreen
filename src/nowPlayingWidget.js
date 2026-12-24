@@ -21,18 +21,22 @@ import {
     imageExtensionFromBytes,
     imageExtensionFromMime,
     isMprisBusName,
+    formatMediaTime,
     nowPlayingLabels,
     parseDataImageUri,
     parseMprisMetadata,
     pickActivePlayer,
     playbackIconName,
+    playbackProgress,
     shouldReloadAlbumArt,
     shouldShowNowPlaying,
 } from './mediaHelpers.js';
 
 const PLAYER_IFACE = 'org.mpris.MediaPlayer2.Player';
 const PLAYER_PATH = '/org/mpris/MediaPlayer2';
-const ART_SIZE = 56;
+const ART_SIZE = 104;
+const PROGRESS_WIDTH = 196;
+const POSITION_TICK_MS = 500;
 const ART_CACHE_EXTS = ['png', 'jpg', 'webp', 'gif', 'bmp'];
 const ART_REFRESH_DELAYS_MS = [250, 900, 2000];
 
@@ -128,7 +132,7 @@ export const MacOSNowPlayingWidget = GObject.registerClass(
 class MacOSNowPlayingWidget extends St.BoxLayout {
     _init(settings) {
         super._init({
-            style_class: 'macos-lockscreen-widget macos-lockscreen-now-playing',
+            style_class: 'macos-lockscreen-now-playing',
             orientation: Clutter.Orientation.HORIZONTAL,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
@@ -148,6 +152,9 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._pendingArtUrl = '';
         this._showingArt = false;
         this._artRequestId = 0;
+        this._positionTimerId = 0;
+        this._active = false;
+        this._lastPositionAt = 0;
 
         this._artBin = new St.Bin({
             style_class: 'macos-lockscreen-album-art',
@@ -160,7 +167,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._artFallback = new St.Icon({
             style_class: 'macos-lockscreen-album-art-fallback',
             icon_name: FALLBACK_ART_ICON,
-            icon_size: 22,
+            icon_size: 36,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             x_expand: false,
@@ -186,23 +193,65 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             style_class: 'macos-lockscreen-now-playing-artist',
             text: '',
         });
+        this._albumLabel = new St.Label({
+            style_class: 'macos-lockscreen-now-playing-album',
+            text: '',
+        });
         this._titleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._artistLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._albumLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._meta.add_child(this._titleLabel);
         this._meta.add_child(this._artistLabel);
+        this._meta.add_child(this._albumLabel);
+
+        const progressRow = new St.BoxLayout({
+            style_class: 'macos-lockscreen-now-playing-progress',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._elapsedLabel = new St.Label({
+            style_class: 'macos-lockscreen-now-playing-time',
+            text: '0:00',
+        });
+        this._progressTrack = new St.BoxLayout({
+            style_class: 'macos-lockscreen-now-playing-track',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            width: PROGRESS_WIDTH,
+            height: 4,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._progressFill = new St.Widget({
+            style_class: 'macos-lockscreen-now-playing-fill',
+            width: 4,
+            height: 4,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._progressTrack.add_child(this._progressFill);
+        this._durationLabel = new St.Label({
+            style_class: 'macos-lockscreen-now-playing-time',
+            text: '0:00',
+        });
+        progressRow.add_child(this._elapsedLabel);
+        progressRow.add_child(this._progressTrack);
+        progressRow.add_child(this._durationLabel);
+        this._meta.add_child(progressRow);
 
         this._controls = new St.BoxLayout({
             style_class: 'macos-lockscreen-now-playing-controls',
             orientation: Clutter.Orientation.HORIZONTAL,
-            y_align: Clutter.ActorAlign.CENTER,
+            x_align: Clutter.ActorAlign.CENTER,
         });
         this._prevButton = this._makeControl('media-skip-backward-symbolic', () => this._callPlayer('Previous'));
-        this._playButton = this._makeControl('media-playback-start-symbolic', () => this._callPlayer('PlayPause'));
+        this._playButton = this._makeControl(
+            'media-playback-start-symbolic',
+            () => this._callPlayer('PlayPause'),
+            'macos-lockscreen-now-playing-play'
+        );
         this._nextButton = this._makeControl('media-skip-forward-symbolic', () => this._callPlayer('Next'));
         this._controls.add_child(this._prevButton);
         this._controls.add_child(this._playButton);
         this._controls.add_child(this._nextButton);
-        this.add_child(this._controls);
+        this._meta.add_child(this._controls);
 
         const clickGesture = new Clutter.ClickGesture();
         clickGesture.connectObject('recognize', () => {}, this);
@@ -216,20 +265,30 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this.syncSettings();
     }
 
-    _makeControl(iconName, callback) {
+    _makeControl(iconName, callback, extraClass = '') {
         const button = new St.Button({
-            style_class: 'macos-lockscreen-now-playing-button',
+            style_class: extraClass
+                ? `macos-lockscreen-now-playing-button ${extraClass}`
+                : 'macos-lockscreen-now-playing-button',
             reactive: true,
             can_focus: true,
             track_hover: true,
             child: new St.Icon({
                 icon_name: iconName,
-                icon_size: 14,
-                style: 'color: rgba(255, 255, 255, 0.92);',
+                icon_size: extraClass ? 16 : 14,
+                style: 'color: rgba(255, 255, 255, 0.96);',
             }),
         });
         button.connectObject('clicked', callback, this);
         return button;
+    }
+
+    setActive(active) {
+        this._active = Boolean(active);
+        if (this._active && this.visible)
+            this._startPositionTimer();
+        else
+            this._clearPositionTimer();
     }
 
     syncSettings() {
@@ -239,19 +298,118 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         const enabled = this._settings.get_boolean(SETTINGS_KEYS.nowPlayingEnabled);
         const showControls = this._settings.get_boolean(SETTINGS_KEYS.nowPlayingShowControls);
         this._controls.visible = showControls;
+        this._refreshActivePosition();
         this._activePlayer = pickActivePlayer([...this._players.values()]);
         const visible = shouldShowNowPlaying({enabled, player: this._activePlayer});
         this.visible = visible;
-        if (!visible)
+        if (!visible) {
+            this._clearPositionTimer();
             return;
+        }
 
         const labels = nowPlayingLabels(this._activePlayer);
         this._titleLabel.text = labels.title;
         this._artistLabel.text = labels.artist;
+        this._albumLabel.text = labels.album;
+        this._albumLabel.visible = Boolean(labels.album);
         this._playButton.child.icon_name = playbackIconName(labels.status);
+        this._updateProgress(labels.position, labels.length);
         this._updateArt(labels.artUrl);
         if (!labels.artUrl)
             this._scheduleArtRefresh(this._activePlayer);
+
+        if (this._active && labels.status === 'Playing')
+            this._startPositionTimer();
+        else
+            this._clearPositionTimer();
+    }
+
+    _updateProgress(position, length) {
+        this._elapsedLabel.text = formatMediaTime(position);
+        this._durationLabel.text = formatMediaTime(length);
+        const fraction = playbackProgress(position, length);
+        this._progressFill.set_width(Math.max(4, Math.round(PROGRESS_WIDTH * fraction)));
+    }
+
+    _refreshActivePosition() {
+        const player = this._activePlayer;
+        if (!player?.proxy)
+            return;
+
+        try {
+            const cached = player.proxy.get_cached_property('Position');
+            const unpacked = cached?.deep_unpack?.() ?? cached;
+            if (Number.isFinite(Number(unpacked))) {
+                player.position = Number(unpacked);
+                this._lastPositionAt = GLib.get_monotonic_time();
+                return;
+            }
+        } catch {
+            // Position is often uncached; query it below.
+        }
+
+        try {
+            player.proxy.call(
+                'org.freedesktop.DBus.Properties.Get',
+                new GLib.Variant('(ss)', [PLAYER_IFACE, 'Position']),
+                Gio.DBusCallFlags.NONE,
+                800,
+                this._cancellable,
+                (proxy, result) => {
+                    if (this._destroyed)
+                        return;
+                    try {
+                        const value = proxy.call_finish(result).deep_unpack()[0];
+                        const unpacked = value?.deep_unpack?.() ?? value;
+                        if (Number.isFinite(Number(unpacked))) {
+                            player.position = Number(unpacked);
+                            this._lastPositionAt = GLib.get_monotonic_time();
+                            if (this.visible)
+                                this._updateProgress(player.position, nowPlayingLabels(player).length);
+                        }
+                    } catch {
+                        // Ignore missing Position support.
+                    }
+                }
+            );
+        } catch {
+            // Player may not expose Position.
+        }
+    }
+
+    _startPositionTimer() {
+        if (this._positionTimerId || this._destroyed)
+            return;
+
+        this._positionTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POSITION_TICK_MS, () => {
+            if (this._destroyed || !this._active || !this.visible) {
+                this._positionTimerId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+
+            const player = this._activePlayer;
+            if (!player || player.playbackStatus !== 'Playing') {
+                this._positionTimerId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+
+            player.position = Math.max(0, Number(player.position) || 0) + POSITION_TICK_MS * 1000;
+            if (!this._positionPollCount)
+                this._positionPollCount = 0;
+            this._positionPollCount += 1;
+            if (this._positionPollCount % 4 === 0)
+                this._refreshActivePosition();
+            const labels = nowPlayingLabels(player);
+            this._updateProgress(labels.position, labels.length);
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _clearPositionTimer() {
+        if (this._positionTimerId) {
+            GLib.source_remove(this._positionTimerId);
+            this._positionTimerId = 0;
+        }
     }
 
     _watchBusNames() {
@@ -334,6 +492,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
                         proxy,
                         identity: busName.slice('org.mpris.MediaPlayer2.'.length),
                         playbackStatus: 'Stopped',
+                        position: 0,
                         metadata: {},
                         propsId: 0,
                         refreshIds: [],
@@ -360,6 +519,10 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             const status = record.proxy.get_cached_property('PlaybackStatus');
             record.playbackStatus = unpackValue(status) ?? 'Stopped';
             record.metadata = readProxyMetadata(record.proxy);
+            const position = record.proxy.get_cached_property('Position');
+            const unpacked = position?.deep_unpack?.() ?? position;
+            if (Number.isFinite(Number(unpacked)))
+                record.position = Number(unpacked);
         } catch {
             record.playbackStatus = 'Stopped';
         }
@@ -574,7 +737,9 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
     _onDestroy() {
         this._destroyed = true;
+        this._active = false;
         this._artRequestId += 1;
+        this._clearPositionTimer();
 
         if (this._nameWatchId) {
             try {

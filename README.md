@@ -9,7 +9,9 @@ The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large s
 - Crisp, unblurred lock screen wallpaper (GNOME's default lock screen blur is removed)
 - Optional custom lock screen wallpaper chosen from a local image file
 - Optional Weather widget with cached Open-Meteo readings for a chosen city
-- Optional Now Playing widget with MPRIS album art and playback controls
+- Optional System widget with load, battery, memory, uptime, and network status
+- Optional Now Playing widget with MPRIS album art, progress, and playback controls
+- Per-widget lock screen positions with pixel offsets
 - Lock screen notifications hidden by default, toggled with `Ctrl+N`
 - Transparent top bar with empty left/center and optional white status items on the right
 - Upper-center locale-aware date and large clock with a round-dotted colon
@@ -99,7 +101,7 @@ Available settings:
 - Show or hide the logged-in badge
 - Show or hide top-right status items
 - Custom lock screen wallpaper: enable it, choose a PNG/JPEG/WebP/BMP/GIF image, set Cover or Contain, adjust darkening, or Clear to restore the default background
-- Lock Screen Widgets: enable Weather, set the city (default Nagpur) and °C/°F, enable Now Playing, show or hide playback buttons, and hide notifications until `Ctrl+N`
+- Lock Screen Widgets: enable Weather, System, and Now Playing independently; set the city (default Nagpur) and °C/°F; show or hide playback buttons; choose each widget's position and X/Y offsets; and hide notifications until `Ctrl+N`
 
 ## Disable and uninstall
 

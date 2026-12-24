@@ -26,7 +26,28 @@ export function parseMprisMetadata(metadata = {}) {
         album: firstString(source['xesam:album'] ?? source.album),
         artUrl: firstString(source['mpris:artUrl'] ?? source.artUrl),
         trackId: firstString(source['mpris:trackid'] ?? source.trackId),
+        length: parseMediaLength(source['mpris:length'] ?? source.length),
     };
+}
+
+export function parseMediaLength(value) {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+export function formatMediaTime(microseconds) {
+    const total = Math.max(0, Math.floor(Number(microseconds) / 1_000_000) || 0);
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function playbackProgress(position, length) {
+    const duration = parseMediaLength(length);
+    const elapsed = Math.max(0, Number(position) || 0);
+    if (!duration)
+        return 0;
+    return Math.max(0, Math.min(1, elapsed / duration));
 }
 
 export function classifyArtUrl(url) {
@@ -151,26 +172,41 @@ export function normalizePlaybackStatus(status) {
     return 'Stopped';
 }
 
+export function isRawMprisInstanceName(value) {
+    const text = String(value ?? '').trim();
+    if (!text)
+        return false;
+    if (/^org\.mpris\.MediaPlayer2\./i.test(text))
+        return true;
+    if (/^kdeconnect\.mpris[_-]/i.test(text))
+        return true;
+    return /(?:^|[.\-_])mpris_[0-9a-f]{6,}/i.test(text);
+}
+
+export function hasRealTrackTitle(metadata) {
+    return Boolean(parseMprisMetadata(metadata).title);
+}
+
+export function isUsableNowPlayingPlayer(player) {
+    if (!player)
+        return false;
+    const status = normalizePlaybackStatus(player.playbackStatus);
+    if (status !== 'Playing' && status !== 'Paused')
+        return false;
+    const title = parseMprisMetadata(player.metadata).title;
+    return Boolean(title) && !isRawMprisInstanceName(title);
+}
+
 export function pickActivePlayer(players = []) {
-    const list = Array.isArray(players) ? players.filter(Boolean) : [];
-    const playing = list.find(player => normalizePlaybackStatus(player.playbackStatus) === 'Playing');
+    const usable = (Array.isArray(players) ? players : []).filter(isUsableNowPlayingPlayer);
+    const playing = usable.find(player => normalizePlaybackStatus(player.playbackStatus) === 'Playing');
     if (playing)
         return playing;
-
-    const paused = list.find(player => {
-        if (normalizePlaybackStatus(player.playbackStatus) !== 'Paused')
-            return false;
-        const metadata = parseMprisMetadata(player.metadata);
-        return Boolean(metadata.title || metadata.artist || player.identity);
-    });
-    return paused ?? null;
+    return usable.find(player => normalizePlaybackStatus(player.playbackStatus) === 'Paused') ?? null;
 }
 
 export function shouldShowNowPlaying({enabled = true, player = null} = {}) {
-    if (!enabled || !player)
-        return false;
-    const status = normalizePlaybackStatus(player.playbackStatus);
-    return status === 'Playing' || status === 'Paused';
+    return Boolean(enabled) && isUsableNowPlayingPlayer(player);
 }
 
 export function playbackIconName(status) {
@@ -181,10 +217,23 @@ export function playbackIconName(status) {
 
 export function nowPlayingLabels(player) {
     const metadata = parseMprisMetadata(player?.metadata);
+    const identity = String(player?.identity ?? '').trim();
+    const safeIdentity = identity && !isRawMprisInstanceName(identity) ? identity : '';
+    const artist = metadata.artist && !isRawMprisInstanceName(metadata.artist)
+        ? metadata.artist
+        : safeIdentity;
+    const album = metadata.album && !isRawMprisInstanceName(metadata.album)
+        ? metadata.album
+        : '';
     return {
-        title: metadata.title || player?.identity || 'Now Playing',
-        artist: metadata.artist || player?.identity || '',
+        title: metadata.title && !isRawMprisInstanceName(metadata.title)
+            ? metadata.title
+            : 'Now Playing',
+        artist,
+        album,
         artUrl: metadata.artUrl,
+        length: metadata.length,
+        position: Math.max(0, Number(player?.position) || 0),
         status: normalizePlaybackStatus(player?.playbackStatus),
     };
 }

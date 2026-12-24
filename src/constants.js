@@ -38,6 +38,16 @@ export const SETTINGS_KEYS = {
     nowPlayingEnabled: 'now-playing-enabled',
     nowPlayingShowControls: 'now-playing-show-controls',
     hideNotificationsUntilToggle: 'hide-notifications-until-toggle',
+    systemWidgetEnabled: 'system-widget-enabled',
+    weatherPosition: 'weather-position',
+    weatherOffsetX: 'weather-offset-x',
+    weatherOffsetY: 'weather-offset-y',
+    systemPosition: 'system-position',
+    systemOffsetX: 'system-offset-x',
+    systemOffsetY: 'system-offset-y',
+    nowPlayingPosition: 'now-playing-position',
+    nowPlayingOffsetX: 'now-playing-offset-x',
+    nowPlayingOffsetY: 'now-playing-offset-y',
 };
 
 export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';

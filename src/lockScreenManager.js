@@ -28,7 +28,7 @@ import {
 } from './notificationSettings.js';
 import {MacOSStackLayout, MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
-import {MacOSWidgetRow} from './widgetRow.js';
+import {MacOSLockWidgets} from './widgetRow.js';
 import {
     applyLockScreenWallpaper,
     clearLockScreenWallpaper,
@@ -104,7 +104,7 @@ export class LockScreenManager {
         this._userBlock = null;
         this._idleHint = null;
         this._escHint = null;
-        this._widgetRow = null;
+        this._widgets = null;
         this._originalLayout = null;
         this._originalStackLayout = null;
         this._authStyler = new AuthStyler();
@@ -233,7 +233,7 @@ export class LockScreenManager {
                 // Ignore destroyed actors.
             }
 
-            for (const actor of [state.clock, state.widgetRow, state.userBlock, state.idleHint, state.escHint]) {
+            for (const actor of [state.clock, state.userBlock, state.idleHint, state.escHint, ...(state.widgets?.actors ?? [])]) {
                 try {
                     actor?.destroy();
                 } catch {
@@ -273,10 +273,16 @@ export class LockScreenManager {
 
         this._clock?.applySettings();
         this._userBlock?.syncSettings();
-        this._widgetRow?.syncSettings();
+        this._widgets?.syncSettings();
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
         applyLockScreenWallpaper(this._dialog, this._settings);
         this._applyNotificationVisibility(this._dialog);
+        try {
+            this._mainBox?.queue_relayout?.();
+            this._dialog.queue_relayout?.();
+        } catch {
+            // Ignore destroyed actors.
+        }
     }
 
     onAuthPromptReady(dialog) {
@@ -387,22 +393,22 @@ export class LockScreenManager {
             opacity: 0,
             reactive: false,
         });
-        let widgetRow = null;
+        let widgets = null;
         try {
-            widgetRow = new MacOSWidgetRow(this._settings);
+            widgets = new MacOSLockWidgets(this._settings);
         } catch (e) {
-            logError(e, 'macOS Lock Screen: failed to create the lock screen widget row');
+            logError(e, 'macOS Lock Screen: failed to create the lock screen widgets');
             try {
-                widgetRow?.destroy();
+                widgets?.destroy();
             } catch {
-                // Ignore a partially constructed widget row.
+                // Ignore a partially constructed widget set.
             }
-            widgetRow = null;
+            widgets = null;
         }
 
         mainBox.add_child(clock);
-        if (widgetRow)
-            mainBox.add_child(widgetRow);
+        for (const actor of widgets?.actors ?? [])
+            mainBox.add_child(actor);
         mainBox.add_child(userBlock);
         mainBox.add_child(idleHint);
         mainBox.add_child(escHint);
@@ -415,13 +421,13 @@ export class LockScreenManager {
             userBlock,
             idleHint,
             escHint,
-            widgetRow,
+            widgets,
             originalLayout,
             originalStackLayout,
             pillBox: null,
         };
         mainBox.layout_manager = new MacOSUnlockLayout(
-            dialog, clock, userBlock, idleHint, escHint, widgetRow);
+            dialog, clock, userBlock, idleHint, escHint, widgets, this._settings);
 
         try {
             if (dialog._stack)
@@ -438,7 +444,8 @@ export class LockScreenManager {
         this._userBlock = userBlock;
         this._idleHint = idleHint;
         this._escHint = escHint;
-        this._widgetRow = widgetRow;
+        this._widgets = widgets;
+        this._widgets?.setActive(Boolean(dialog.visible));
         this._originalLayout = originalLayout;
         this._originalStackLayout = originalStackLayout;
         this._isPasswordVisible = false;
@@ -473,7 +480,7 @@ export class LockScreenManager {
         this._userBlock = null;
         this._idleHint = null;
         this._escHint = null;
-        this._widgetRow = null;
+        this._widgets = null;
         this._originalLayout = null;
         this._originalStackLayout = null;
         this._isPasswordVisible = false;
@@ -500,10 +507,13 @@ export class LockScreenManager {
         if (!dialog?._macosLockScreen)
             return;
 
-        if (dialog.visible)
+        if (dialog.visible) {
             this._resetNotificationsForLock(dialog);
-        else
+            this._widgets?.setActive(true);
+        } else {
+            this._widgets?.setActive(false);
             this._restoreGnomeNotifications(dialog);
+        }
     }
 
     _hideNotificationsUntilToggle() {
