@@ -328,6 +328,7 @@
   border-radius: 12px;
   background-color: rgba(255, 255, 255, 0.14);
   background-repeat: no-repeat;
+  background-size: cover;
 }
 
 .macos-lockscreen-album-art-fallback {

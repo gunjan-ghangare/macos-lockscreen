@@ -37,6 +37,7 @@ export const SETTINGS_KEYS = {
     weatherCache: 'weather-cache',
     nowPlayingEnabled: 'now-playing-enabled',
     nowPlayingShowControls: 'now-playing-show-controls',
+    hideNotificationsUntilToggle: 'hide-notifications-until-toggle',
 };
 
 export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';

@@ -5,6 +5,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -17,7 +18,14 @@ import {
     ESC_HINT,
     IDLE_HINT,
     PROMPT_SLIDE_PX,
+    SETTINGS_KEYS,
 } from './constants.js';
+import {
+    notificationsRevealedOnLock,
+    notificationsVisibleOnLock,
+    shouldHandleCtrlN,
+    toggleNotificationsRevealed,
+} from './notificationSettings.js';
 import {MacOSStackLayout, MacOSUnlockLayout} from './unlockLayout.js';
 import {MacOSUserBlock} from './userBlock.js';
 import {MacOSWidgetRow} from './widgetRow.js';
@@ -103,6 +111,10 @@ export class LockScreenManager {
         this._isPasswordVisible = false;
         this._focusedOnce = false;
         this._swipeActive = false;
+        this._notificationsRevealed = notificationsRevealedOnLock();
+        this._lastCtrlNTime = 0;
+        this._ctrlNHandled = false;
+        this._applyingNotificationVisibility = false;
     }
 
     getDialog() {
@@ -174,6 +186,9 @@ export class LockScreenManager {
         } catch {
             // Dialog may already be destroyed; never disconnect stale IDs.
         }
+
+        this._teardownNotificationControls(dialog);
+        this._restoreGnomeNotifications(dialog);
 
         try {
             clearLockScreenWallpaper(dialog);
@@ -261,6 +276,7 @@ export class LockScreenManager {
         this._widgetRow?.syncSettings();
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
         applyLockScreenWallpaper(this._dialog, this._settings);
+        this._applyNotificationVisibility(this._dialog);
     }
 
     onAuthPromptReady(dialog) {
@@ -416,8 +432,13 @@ export class LockScreenManager {
         this._isPasswordVisible = false;
         this._focusedOnce = false;
         this._swipeActive = false;
+        this._notificationsRevealed = notificationsRevealedOnLock();
+        this._lastCtrlNTime = 0;
 
         dialog.connectObject('destroy', () => this._onDialogDestroy(dialog), this);
+        dialog.connectObject('notify::visible', () => this._onDialogVisibleChanged(dialog), this);
+        this._setupNotificationControls(dialog);
+        this._resetNotificationsForLock(dialog);
 
         if (dialog._authPrompt)
             this.onAuthPromptReady(dialog);
@@ -446,6 +467,283 @@ export class LockScreenManager {
         this._isPasswordVisible = false;
         this._focusedOnce = false;
         this._swipeActive = false;
+        this._notificationsRevealed = notificationsRevealedOnLock();
+        this._lastCtrlNTime = 0;
+        this._ctrlNHandled = false;
+        this._applyingNotificationVisibility = false;
+    }
+
+    handleLockScreenKey(dialog, controller = null) {
+        if (!dialog?._macosLockScreen)
+            return false;
+
+        const key = this._readControllerKey(controller) ?? this._readDialogKey(dialog);
+        if (!key)
+            return false;
+
+        return this._handleCtrlN(dialog, key);
+    }
+
+    _onDialogVisibleChanged(dialog) {
+        if (!dialog?._macosLockScreen)
+            return;
+
+        if (dialog.visible)
+            this._resetNotificationsForLock(dialog);
+        else
+            this._restoreGnomeNotifications(dialog);
+    }
+
+    _hideNotificationsUntilToggle() {
+        try {
+            return this._settings.get_boolean(SETTINGS_KEYS.hideNotificationsUntilToggle);
+        } catch {
+            return true;
+        }
+    }
+
+    _setupNotificationControls(dialog) {
+        const state = dialog._macosLockScreen;
+        if (!state)
+            return;
+
+        try {
+            const controller = new Clutter.KeyController();
+            if (Clutter.PropagationPhase?.CAPTURE !== undefined)
+                controller.set_propagation_phase(Clutter.PropagationPhase.CAPTURE);
+            controller.connect('key-press', () => {
+                if (this.handleLockScreenKey(dialog, controller))
+                    return Clutter.EVENT_STOP;
+                return Clutter.EVENT_PROPAGATE;
+            });
+            dialog.add_action(controller);
+            state.keyController = controller;
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to add the Ctrl+N key controller');
+        }
+
+        try {
+            dialog.connectObject('captured-event', (_actor, event) => {
+                return this._onCapturedEvent(dialog, event);
+            }, this);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to capture lock screen key events');
+        }
+
+        this._patchNotificationsBox(dialog);
+    }
+
+    _teardownNotificationControls(dialog) {
+        const state = dialog?._macosLockScreen;
+        const box = dialog?._notificationsBox;
+
+        try {
+            if (state?.keyController) {
+                dialog.remove_action(state.keyController);
+                state.keyController = null;
+            }
+        } catch {
+            // Dialog may already be destroyed.
+        }
+
+        try {
+            box?.disconnectObject(this);
+        } catch {
+            // Ignore destroyed actors.
+        }
+
+        if (box?._macosOriginalUpdateVisibility) {
+            try {
+                box._updateVisibility = box._macosOriginalUpdateVisibility;
+            } catch {
+                // Ignore destroyed actors.
+            }
+            delete box._macosOriginalUpdateVisibility;
+            delete box._macosNotificationsPatched;
+        }
+    }
+
+    _patchNotificationsBox(dialog) {
+        const box = dialog?._notificationsBox;
+        if (!box || box._macosNotificationsPatched)
+            return;
+
+        try {
+            const original = box._updateVisibility.bind(box);
+            box._macosOriginalUpdateVisibility = original;
+            box._macosNotificationsPatched = true;
+            box._updateVisibility = () => {
+                original();
+                this._applyNotificationVisibility(dialog);
+            };
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to watch lock screen notifications');
+        }
+
+        try {
+            box.connectObject('notify::visible', () => {
+                if (!this._applyingNotificationVisibility)
+                    this._applyNotificationVisibility(dialog);
+            }, this);
+        } catch {
+            // Visibility watching is a backup for _updateVisibility.
+        }
+    }
+
+    _resetNotificationsForLock(dialog) {
+        this._notificationsRevealed = notificationsRevealedOnLock();
+        this._applyNotificationVisibility(dialog);
+    }
+
+    _restoreGnomeNotifications(dialog) {
+        const box = dialog?._notificationsBox;
+        if (!box)
+            return;
+
+        this._applyingNotificationVisibility = true;
+        try {
+            const update = box._macosOriginalUpdateVisibility;
+            if (typeof update === 'function')
+                update();
+            else
+                box._updateVisibility?.();
+        } catch {
+            try {
+                box.show();
+            } catch {
+                // Ignore destroyed actors.
+            }
+        } finally {
+            this._applyingNotificationVisibility = false;
+        }
+    }
+
+    _applyNotificationVisibility(dialog) {
+        const box = dialog?._notificationsBox;
+        if (!box || this._applyingNotificationVisibility)
+            return;
+
+        const hideUntilToggle = this._hideNotificationsUntilToggle();
+        this._applyingNotificationVisibility = true;
+        try {
+            if (!hideUntilToggle) {
+                const update = box._macosOriginalUpdateVisibility;
+                if (typeof update === 'function')
+                    update();
+                else
+                    box._updateVisibility?.();
+                return;
+            }
+
+            const visible = notificationsVisibleOnLock({
+                hideUntilToggle: true,
+                revealed: this._notificationsRevealed,
+            });
+            if (visible) {
+                const update = box._macosOriginalUpdateVisibility;
+                if (typeof update === 'function')
+                    update();
+                else
+                    box._updateVisibility?.();
+            } else {
+                box.hide();
+            }
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to apply lock screen notification visibility');
+        } finally {
+            this._applyingNotificationVisibility = false;
+        }
+
+        try {
+            dialog.queue_relayout?.();
+        } catch {
+            // Ignore destroyed actors.
+        }
+    }
+
+    _onCapturedEvent(dialog, event) {
+        try {
+            if (event.type() !== Clutter.EventType.KEY_PRESS)
+                return Clutter.EVENT_PROPAGATE;
+        } catch {
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        const key = this._readEventKey(event);
+        if (this._handleCtrlN(dialog, key))
+            return Clutter.EVENT_STOP;
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _handleCtrlN(dialog, key) {
+        if (!dialog?._macosLockScreen || !key)
+            return false;
+
+        if (!shouldHandleCtrlN({
+            hideUntilToggle: this._hideNotificationsUntilToggle(),
+            keySymbol: key.keySymbol,
+            ctrl: key.ctrl,
+            alt: key.alt,
+            superKey: key.superKey,
+        }))
+            return false;
+
+        if (this._ctrlNHandled || (key.time && key.time === this._lastCtrlNTime))
+            return true;
+
+        this._ctrlNHandled = true;
+        this._lastCtrlNTime = key.time || this._lastCtrlNTime;
+        this._notificationsRevealed = toggleNotificationsRevealed(this._notificationsRevealed);
+        this._applyNotificationVisibility(dialog);
+
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._ctrlNHandled = false;
+            return GLib.SOURCE_REMOVE;
+        });
+        return true;
+    }
+
+    _readDialogKey(dialog) {
+        return this._readControllerKey(dialog?._macosLockScreen?.keyController) ??
+            this._readControllerKey(dialog?._keyController);
+    }
+
+    _readControllerKey(controller) {
+        if (!controller)
+            return null;
+
+        try {
+            const result = controller.get_key();
+            const keySymbol = Array.isArray(result) ? result[1] : 0;
+            const event = controller.get_current_event?.() ?? null;
+            const state = event?.get_state?.() ?? controller.get_state?.() ?? 0;
+            return this._keyFromSymbolAndState(keySymbol, state, event?.get_time?.() ?? 0);
+        } catch {
+            return null;
+        }
+    }
+
+    _readEventKey(event) {
+        try {
+            return this._keyFromSymbolAndState(
+                event.get_key_symbol(),
+                event.get_state(),
+                event.get_time?.() ?? 0
+            );
+        } catch {
+            return null;
+        }
+    }
+
+    _keyFromSymbolAndState(keySymbol, state, time) {
+        const mask = Clutter.ModifierType ?? {};
+        return {
+            keySymbol,
+            ctrl: Boolean(state & (mask.CONTROL_MASK ?? 0)),
+            alt: Boolean(state & (mask.MOD1_MASK ?? 0)),
+            superKey: Boolean(state & ((mask.SUPER_MASK ?? 0) | (mask.MOD4_MASK ?? 0))),
+            time,
+        };
     }
 
     _enterPasswordState(dialog) {

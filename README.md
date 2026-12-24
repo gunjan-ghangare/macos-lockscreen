@@ -10,6 +10,7 @@ The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large s
 - Optional custom lock screen wallpaper chosen from a local image file
 - Optional Weather widget with cached Open-Meteo readings for a chosen city
 - Optional Now Playing widget with MPRIS album art and playback controls
+- Lock screen notifications hidden by default, toggled with `Ctrl+N`
 - Transparent top bar with empty left/center and optional white status items on the right
 - Upper-center locale-aware date and large clock with a round-dotted colon
 - 12-hour / 24-hour clock that follows the system setting, with an optional override
@@ -80,7 +81,7 @@ gnome-extensions enable macos-lockscreen@gunjan-ghangare
 
 You can also enable it in the Extensions app or Extension Manager.
 
-Lock the screen with `Super+L` to see the idle lock screen. Click the user block or start typing to reveal the password field. Press `Esc` to return to the idle state.
+Lock the screen with `Super+L` to see the idle lock screen. Click the user block or start typing to reveal the password field. Press `Esc` to return to the idle state. Notifications stay hidden until you press `Ctrl+N`.
 
 ## Preferences
 
@@ -98,7 +99,7 @@ Available settings:
 - Show or hide the logged-in badge
 - Show or hide top-right status items
 - Custom lock screen wallpaper: enable it, choose a PNG/JPEG/WebP/BMP/GIF image, set Cover or Contain, adjust darkening, or Clear to restore the default background
-- Lock Screen Widgets: enable Weather, set the city (default Nagpur) and °C/°F, enable Now Playing, and show or hide playback buttons
+- Lock Screen Widgets: enable Weather, set the city (default Nagpur) and °C/°F, enable Now Playing, show or hide playback buttons, and hide notifications until `Ctrl+N`
 
 ## Disable and uninstall
 
@@ -156,4 +157,5 @@ journalctl --user -f -o cat
 
 - This is a desktop GNOME Shell extension, not a web application.
 - The extension stays active in the `unlock-dialog` session mode so it can restyle the lock screen while the session is locked.
-- Notifications, Login Options, and Switch User remain available so authentication is not blocked by the visual restyle.
+- Login Options and Switch User remain available so authentication is not blocked by the visual restyle.
+- Notifications are hidden on the lock screen until `Ctrl+N`, then hidden again the next time the screen locks. Disabling the extension restores GNOME's original lock screen notifications.
