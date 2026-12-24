@@ -5,6 +5,7 @@
  * the extension stays active while the screen is locked.
  */
 
+import Clutter from 'gi://Clutter';
 import {Extension, InjectionManager, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AuthPromptModule from 'resource:///org/gnome/shell/gdm/authPrompt.js';
 import * as ScreenShieldModule from 'resource:///org/gnome/shell/ui/screenShield.js';
@@ -87,6 +88,17 @@ export default class MacOSLockScreenExtension extends Extension {
             return function (...args) {
                 originalMethod.apply(this, args);
                 manager.onAuthPromptReady(this);
+            };
+        });
+
+        this._injectionManager.overrideMethod(proto, '_onKeyPress', originalMethod => {
+            return function (...args) {
+                // Ctrl+N must toggle notifications without opening the prompt
+                // or inserting a character into the password field.
+                if (this._macosLockScreen && manager.handleLockScreenKey(this, this._keyController))
+                    return Clutter.EVENT_STOP;
+
+                return originalMethod.apply(this, args);
             };
         });
 

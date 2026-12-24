@@ -3,13 +3,18 @@ import test from 'node:test';
 
 import {
     artCacheFileName,
+    artCacheStem,
     classifyArtUrl,
     filePathFromArtUrl,
+    imageExtensionFromBytes,
+    imageExtensionFromMime,
     isMprisBusName,
     nowPlayingLabels,
+    parseDataImageUri,
     parseMprisMetadata,
     pickActivePlayer,
     playbackIconName,
+    shouldReloadAlbumArt,
     shouldShowNowPlaying,
 } from '../src/mediaHelpers.js';
 import {
@@ -31,12 +36,79 @@ test('detects MPRIS names and parses metadata', () => {
     assert.equal(metadata.artUrl, 'https://example.com/cover.jpg');
 });
 
-test('classifies album art urls and cache names', () => {
+test('classifies album art urls including data URIs and local files', () => {
     assert.equal(classifyArtUrl('file:///tmp/cover.png').kind, 'file');
+    assert.equal(classifyArtUrl('file://localhost/tmp/cover.png').kind, 'file');
     assert.equal(classifyArtUrl('https://cdn.example/art.webp').kind, 'remote');
+    assert.equal(classifyArtUrl('http://cdn.example/art.jpg').kind, 'remote');
+    assert.equal(classifyArtUrl('data:image/png;base64,abcd').kind, 'data');
+    assert.equal(classifyArtUrl('/tmp/Cover Art.png').kind, 'file');
     assert.equal(classifyArtUrl('').kind, 'none');
     assert.equal(filePathFromArtUrl('file:///home/gunjan/Cover%20Art.png'), '/home/gunjan/Cover Art.png');
+    assert.equal(filePathFromArtUrl('file://localhost/tmp/Cover%20Art.png'), '/tmp/Cover Art.png');
     assert.match(artCacheFileName('https://cdn.example/art.jpg'), /^[0-9a-f]{8}\.jpg$/);
+    assert.equal(artCacheFileName('https://i.scdn.co/image/abc', 'png'), `${artCacheStem('https://i.scdn.co/image/abc')}.png`);
+});
+
+test('parses data image URIs and detects image bytes', () => {
+    const png = parseDataImageUri('data:image/png;base64,iVBORw0KGgo=');
+    assert.equal(png.mimeType, 'image/png');
+    assert.equal(png.base64, 'iVBORw0KGgo=');
+    assert.equal(parseDataImageUri('data:text/plain;base64,abcd'), null);
+    assert.equal(imageExtensionFromMime('image/jpeg'), 'jpg');
+
+    assert.equal(imageExtensionFromBytes(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'png');
+    assert.equal(imageExtensionFromBytes(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])), 'jpg');
+    assert.equal(imageExtensionFromBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])), 'gif');
+    assert.equal(imageExtensionFromBytes(Uint8Array.from([
+        0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+    ])), 'webp');
+    assert.equal(imageExtensionFromBytes(Uint8Array.from([0x00, 0x01, 0x02])), '');
+});
+
+test('reloads album art when a delayed artUrl arrives or a load failed', () => {
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: '',
+        loadedUrl: '',
+        pendingUrl: '',
+        showingArt: false,
+    }), false);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: 'https://cdn.example/cover.jpg',
+        loadedUrl: '',
+        pendingUrl: '',
+        showingArt: false,
+    }), true);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: 'https://cdn.example/cover.jpg',
+        loadedUrl: '',
+        pendingUrl: 'https://cdn.example/cover.jpg',
+        showingArt: false,
+    }), false);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: 'https://cdn.example/cover.jpg',
+        loadedUrl: 'https://cdn.example/cover.jpg',
+        pendingUrl: '',
+        showingArt: true,
+    }), false);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: 'https://cdn.example/cover.jpg',
+        loadedUrl: 'https://cdn.example/cover.jpg',
+        pendingUrl: '',
+        showingArt: false,
+    }), true);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: 'https://cdn.example/next.jpg',
+        loadedUrl: 'https://cdn.example/cover.jpg',
+        pendingUrl: '',
+        showingArt: true,
+    }), true);
+    assert.equal(shouldReloadAlbumArt({
+        nextUrl: '',
+        loadedUrl: 'https://cdn.example/cover.jpg',
+        pendingUrl: '',
+        showingArt: true,
+    }), true);
 });
 
 test('picks a playing player and hides when nothing is active', () => {

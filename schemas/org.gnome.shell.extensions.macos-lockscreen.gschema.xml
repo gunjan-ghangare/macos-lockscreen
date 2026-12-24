@@ -99,5 +99,10 @@
       <summary>Show Now Playing playback buttons</summary>
       <description>Show Previous, Play/Pause, and Next buttons on the lock screen Now Playing card.</description>
     </key>
+    <key name="hide-notifications-until-toggle" type="b">
+      <default>true</default>
+      <summary>Hide notifications until Ctrl+N</summary>
+      <description>Keep lock screen notifications hidden until Ctrl+N is pressed. Notifications hide again the next time the screen locks.</description>
+    </key>
   </schema>
 </schemalist>

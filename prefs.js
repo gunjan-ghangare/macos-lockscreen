@@ -322,6 +322,18 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
         );
         widgetsGroup.add(controlsRow);
 
+        const hideNotificationsRow = new Adw.SwitchRow({
+            title: _('Hide notifications until Ctrl+N'),
+            subtitle: _('Keep the lock screen clear. Press Ctrl+N to show or hide notifications.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.hideNotificationsUntilToggle,
+            hideNotificationsRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        widgetsGroup.add(hideNotificationsRow);
+
         const appearanceGroup = new Adw.PreferencesGroup({
             title: _('Appearance'),
             description: _('These options only affect the lock screen. The desktop top bar is left unchanged.'),

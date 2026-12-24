@@ -33,12 +33,14 @@ export function classifyArtUrl(url) {
     const value = String(url ?? '').trim();
     if (!value)
         return {kind: 'none', url: ''};
-    if (value.startsWith('file://'))
+    if (value.startsWith('data:image/'))
+        return {kind: 'data', url: value};
+    if (value.startsWith('file:'))
         return {kind: 'file', url: value};
     if (value.startsWith('http://') || value.startsWith('https://'))
         return {kind: 'remote', url: value};
     if (value.startsWith('/'))
-        return {kind: 'file', url: `file://${value}`};
+        return {kind: 'file', url: `file://${encodeURI(value)}`};
     return {kind: 'unknown', url: value};
 }
 
@@ -47,24 +49,99 @@ export function filePathFromArtUrl(url) {
     if (classified.kind !== 'file')
         return '';
 
+    let value = classified.url;
+    if (value.startsWith('file://'))
+        value = value.slice('file://'.length);
+    else if (value.startsWith('file:'))
+        value = value.slice('file:'.length);
+
+    if (value.startsWith('localhost/'))
+        value = value.slice('localhost'.length);
+
     try {
-        return decodeURIComponent(classified.url.replace(/^file:\/\//, ''));
+        return decodeURIComponent(value);
     } catch {
-        return classified.url.replace(/^file:\/\//, '');
+        return value;
     }
 }
 
-export function artCacheFileName(url) {
+export function parseDataImageUri(url) {
+    const value = String(url ?? '').trim();
+    const match = value.match(/^data:(image\/[a-zA-Z0-9.+-]+)(;charset=[^;,]+)?;base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match)
+        return null;
+
+    return {
+        mimeType: match[1].toLowerCase(),
+        base64: match[3].replace(/\s+/g, ''),
+    };
+}
+
+export function imageExtensionFromMime(mimeType) {
+    const mime = String(mimeType ?? '').toLowerCase();
+    if (mime.includes('png'))
+        return 'png';
+    if (mime.includes('jpeg') || mime.includes('jpg'))
+        return 'jpg';
+    if (mime.includes('webp'))
+        return 'webp';
+    if (mime.includes('gif'))
+        return 'gif';
+    if (mime.includes('bmp'))
+        return 'bmp';
+    return 'png';
+}
+
+export function imageExtensionFromBytes(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes ?? []);
+    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47)
+        return 'png';
+    if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff)
+        return 'jpg';
+    if (data.length >= 6 && data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46)
+        return 'gif';
+    if (data.length >= 12 && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50)
+        return 'webp';
+    if (data.length >= 2 && data[0] === 0x42 && data[1] === 0x4d)
+        return 'bmp';
+    return '';
+}
+
+export function artCacheStem(url) {
     const value = String(url ?? '');
     let hash = 2166136261;
     for (let i = 0; i < value.length; i++) {
         hash ^= value.charCodeAt(i);
         hash = Math.imul(hash, 16777619);
     }
-    const hex = (hash >>> 0).toString(16).padStart(8, '0');
-    const extMatch = value.toLowerCase().match(/\.(png|jpe?g|webp|gif|bmp)(?:$|\?)/);
-    const ext = extMatch ? extMatch[1].replace('jpeg', 'jpg') : 'img';
-    return `${hex}.${ext}`;
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function artCacheFileName(url, extension = '') {
+    const ext = extension || (() => {
+        const extMatch = String(url ?? '').toLowerCase().match(/\.(png|jpe?g|webp|gif|bmp)(?:$|\?)/);
+        return extMatch ? extMatch[1].replace('jpeg', 'jpg') : 'png';
+    })();
+    return `${artCacheStem(url)}.${ext}`;
+}
+
+export function shouldReloadAlbumArt({
+    nextUrl = '',
+    loadedUrl = '',
+    pendingUrl = '',
+    showingArt = false,
+} = {}) {
+    const next = String(nextUrl ?? '').trim();
+    const loaded = String(loadedUrl ?? '').trim();
+    const pending = String(pendingUrl ?? '').trim();
+
+    if (!next)
+        return Boolean(loaded || pending || showingArt);
+    if (pending && next === pending)
+        return false;
+    if (showingArt && next === loaded)
+        return false;
+    return true;
 }
 
 export function normalizePlaybackStatus(status) {
