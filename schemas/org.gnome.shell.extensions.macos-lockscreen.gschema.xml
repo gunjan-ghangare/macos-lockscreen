@@ -65,5 +65,39 @@
       <summary>Custom lock screen wallpaper darkening</summary>
       <description>Subtle dark scrim over the custom wallpaper so the clock and unlock controls stay readable.</description>
     </key>
+    <key name="weather-widget-enabled" type="b">
+      <default>true</default>
+      <summary>Show the lock screen weather widget</summary>
+      <description>Show a compact weather card with the current temperature, condition, and city.</description>
+    </key>
+    <key name="weather-city" type="s">
+      <default>'Nagpur'</default>
+      <summary>Weather city</summary>
+      <description>City used to look up the lock screen weather. Defaults to Nagpur.</description>
+    </key>
+    <key name="weather-unit" type="s">
+      <choices>
+        <choice value="celsius"/>
+        <choice value="fahrenheit"/>
+      </choices>
+      <default>'celsius'</default>
+      <summary>Weather temperature unit</summary>
+      <description>Show lock screen temperatures in Celsius or Fahrenheit.</description>
+    </key>
+    <key name="weather-cache" type="s">
+      <default>''</default>
+      <summary>Cached lock screen weather reading</summary>
+      <description>Last successful weather reading so the lock screen can show weather immediately and keep working offline.</description>
+    </key>
+    <key name="now-playing-enabled" type="b">
+      <default>true</default>
+      <summary>Show the lock screen Now Playing widget</summary>
+      <description>Show album art, track title, and artist from the active MPRIS media player.</description>
+    </key>
+    <key name="now-playing-show-controls" type="b">
+      <default>true</default>
+      <summary>Show Now Playing playback buttons</summary>
+      <description>Show Previous, Play/Pause, and Next buttons on the lock screen Now Playing card.</description>
+    </key>
   </schema>
 </schemalist>

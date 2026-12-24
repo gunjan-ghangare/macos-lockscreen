@@ -31,6 +31,12 @@ export const SETTINGS_KEYS = {
     customWallpaperPath: 'custom-wallpaper-path',
     customWallpaperFit: 'custom-wallpaper-fit',
     customWallpaperScrim: 'custom-wallpaper-scrim',
+    weatherWidgetEnabled: 'weather-widget-enabled',
+    weatherCity: 'weather-city',
+    weatherUnit: 'weather-unit',
+    weatherCache: 'weather-cache',
+    nowPlayingEnabled: 'now-playing-enabled',
+    nowPlayingShowControls: 'now-playing-show-controls',
 };
 
 export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';

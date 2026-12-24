@@ -17,6 +17,7 @@ import {
 const WEIGHT_VALUES = ['sonoma', 'light', 'regular', 'medium', 'semibold'];
 const FORMAT_VALUES = ['system', '12h', '24h'];
 const FIT_VALUES = ['cover', 'contain'];
+const WEATHER_UNIT_VALUES = ['celsius', 'fahrenheit'];
 
 function comboRow(title, subtitle, labels, values, settings, key) {
     const model = new Gtk.StringList();
@@ -91,7 +92,7 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         window._settings = settings;
-        window.set_default_size(620, 720);
+        window.set_default_size(620, 820);
 
         const page = new Adw.PreferencesPage({
             title: _('Lock Screen'),
@@ -248,6 +249,78 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT
         );
         wallpaperGroup.add(scrimRow);
+
+        const widgetsGroup = new Adw.PreferencesGroup({
+            title: _('Lock Screen Widgets'),
+            description: _('Weather uses Open-Meteo and stays available from the last reading when offline. Now Playing follows the active MPRIS media player.'),
+        });
+        page.add(widgetsGroup);
+
+        const weatherRow = new Adw.SwitchRow({
+            title: _('Weather widget'),
+            subtitle: _('Show temperature, condition, and city on the lock screen.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.weatherWidgetEnabled,
+            weatherRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        widgetsGroup.add(weatherRow);
+
+        const cityRow = new Adw.EntryRow({
+            title: _('City'),
+            text: settings.get_string(SETTINGS_KEYS.weatherCity),
+        });
+        const syncCity = () => {
+            const city = cityRow.get_text().trim() || 'Nagpur';
+            if (settings.get_string(SETTINGS_KEYS.weatherCity) !== city)
+                settings.set_string(SETTINGS_KEYS.weatherCity, city);
+        };
+        cityRow.connect('changed', syncCity);
+        cityRow.connect('apply', syncCity);
+        settings.connect(`changed::${SETTINGS_KEYS.weatherCity}`, () => {
+            const next = settings.get_string(SETTINGS_KEYS.weatherCity);
+            if (cityRow.get_text() !== next)
+                cityRow.set_text(next);
+        });
+        widgetsGroup.add(cityRow);
+
+        widgetsGroup.add(comboRow(
+            _('Temperature unit'),
+            _('Celsius or Fahrenheit.'),
+            [
+                _('Celsius (°C)'),
+                _('Fahrenheit (°F)'),
+            ],
+            WEATHER_UNIT_VALUES,
+            settings,
+            SETTINGS_KEYS.weatherUnit
+        ));
+
+        const nowPlayingRow = new Adw.SwitchRow({
+            title: _('Now Playing widget'),
+            subtitle: _('Show album art, title, and artist from Spotify, browsers, VLC, and other players.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.nowPlayingEnabled,
+            nowPlayingRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        widgetsGroup.add(nowPlayingRow);
+
+        const controlsRow = new Adw.SwitchRow({
+            title: _('Show playback buttons'),
+            subtitle: _('Previous, Play/Pause, and Next on the lock screen.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.nowPlayingShowControls,
+            controlsRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        widgetsGroup.add(controlsRow);
 
         const appearanceGroup = new Adw.PreferencesGroup({
             title: _('Appearance'),

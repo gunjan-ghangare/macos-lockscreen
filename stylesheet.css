@@ -263,3 +263,104 @@
 #panel.unlock-screen.macos-lockscreen-panel .system-status-icon {
   color: #ffffff;
 }
+
+.macos-lockscreen-widget-row {
+  spacing: 12px;
+}
+
+.macos-lockscreen-widget {
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px;
+  padding: 10px 12px;
+  spacing: 10px;
+  box-shadow: none;
+}
+
+.macos-lockscreen-widget-unavailable {
+  background-color: rgba(255, 255, 255, 0.10);
+}
+
+.macos-lockscreen-weather {
+  min-width: 168px;
+}
+
+.macos-lockscreen-weather-icon {
+  color: #ffffff;
+  icon-size: 28px;
+}
+
+.macos-lockscreen-weather-text {
+  spacing: 1px;
+}
+
+.macos-lockscreen-weather-temp {
+  color: #ffffff;
+  font-family: Cantarell;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.macos-lockscreen-weather-condition,
+.macos-lockscreen-weather-city {
+  color: rgba(255, 255, 255, 0.78);
+  font-family: Cantarell;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.macos-lockscreen-now-playing {
+  min-width: 268px;
+  max-width: 320px;
+}
+
+.macos-lockscreen-album-art {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.14);
+  background-repeat: no-repeat;
+}
+
+.macos-lockscreen-album-art-fallback {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.macos-lockscreen-now-playing-meta {
+  spacing: 2px;
+  width: 132px;
+}
+
+.macos-lockscreen-now-playing-title {
+  color: #ffffff;
+  font-family: Cantarell;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.macos-lockscreen-now-playing-artist {
+  color: rgba(255, 255, 255, 0.72);
+  font-family: Cantarell;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.macos-lockscreen-now-playing-controls {
+  spacing: 4px;
+}
+
+.macos-lockscreen-now-playing-button {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  padding: 4px;
+  box-shadow: none;
+}
+
+.macos-lockscreen-now-playing-button:hover,
+.macos-lockscreen-now-playing-button:focus {
+  background-color: rgba(255, 255, 255, 0.28);
+  box-shadow: none;
+}
