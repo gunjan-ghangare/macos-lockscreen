@@ -7,7 +7,7 @@ export const DEFAULT_WEATHER_CITY = 'Nagpur';
 export const DEFAULT_WEATHER_UNIT = 'celsius';
 export const WEATHER_UNITS = ['celsius', 'fahrenheit'];
 export const WEATHER_REFRESH_MS = 30 * 60 * 1000;
-export const WEATHER_CACHE_VERSION = 1;
+export const WEATHER_CACHE_VERSION = 2;
 
 export function normalizeCity(city) {
     const value = String(city ?? '').trim().replace(/\s+/g, ' ');
@@ -31,8 +31,12 @@ export function forecastUrl(latitude, longitude, unit) {
     const lat = Number(latitude);
     const lon = Number(longitude);
     const temperatureUnit = normalizeWeatherUnit(unit);
+    const windUnit = temperatureUnit === 'fahrenheit' ? 'mph' : 'kmh';
     return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-        `&current=temperature_2m,weather_code,is_day&temperature_unit=${temperatureUnit}&timezone=auto`;
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,' +
+        'precipitation,weather_code,cloud_cover,wind_speed_10m,uv_index,is_day' +
+        '&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum' +
+        `&temperature_unit=${temperatureUnit}&wind_speed_unit=${windUnit}&timezone=auto&forecast_days=1`;
 }
 
 export function parseGeocodeResponse(payload, city = DEFAULT_WEATHER_CITY) {
@@ -93,6 +97,18 @@ export function weatherCodeInfo(code, isDay = true) {
     return {condition: 'Weather', iconName: 'weather-few-clouds-symbolic'};
 }
 
+function finiteOrNull(value) {
+    if (value === null || value === undefined || value === '')
+        return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+function firstDaily(payload, key) {
+    const values = payload?.daily?.[key];
+    return Array.isArray(values) ? values[0] : values;
+}
+
 export function parseForecastResponse(payload, unit = DEFAULT_WEATHER_UNIT) {
     const current = payload?.current;
     const temperature = Number(current?.temperature_2m);
@@ -101,6 +117,9 @@ export function parseForecastResponse(payload, unit = DEFAULT_WEATHER_UNIT) {
 
     const isDay = current?.is_day !== 0 && current?.is_day !== false;
     const info = weatherCodeInfo(current?.weather_code, isDay);
+    const uvCurrent = finiteOrNull(current?.uv_index);
+    const uvMax = finiteOrNull(firstDaily(payload, 'uv_index_max'));
+
     return {
         temperature: Math.round(temperature),
         unit: normalizeWeatherUnit(unit),
@@ -108,6 +127,18 @@ export function parseForecastResponse(payload, unit = DEFAULT_WEATHER_UNIT) {
         condition: info.condition,
         iconName: info.iconName,
         isDay,
+        humidity: finiteOrNull(current?.relative_humidity_2m),
+        feelsLike: finiteOrNull(current?.apparent_temperature),
+        dewPoint: finiteOrNull(current?.dew_point_2m),
+        precipitation: finiteOrNull(current?.precipitation) ?? finiteOrNull(firstDaily(payload, 'precipitation_sum')),
+        cloudCover: finiteOrNull(current?.cloud_cover),
+        windSpeed: finiteOrNull(current?.wind_speed_10m),
+        uvIndex: uvCurrent ?? uvMax,
+        tempMin: finiteOrNull(firstDaily(payload, 'temperature_2m_min')),
+        tempMax: finiteOrNull(firstDaily(payload, 'temperature_2m_max')),
+        sunrise: String(firstDaily(payload, 'sunrise') ?? ''),
+        sunset: String(firstDaily(payload, 'sunset') ?? ''),
+        windUnit: normalizeWeatherUnit(unit) === 'fahrenheit' ? 'mph' : 'km/h',
     };
 }
 
@@ -117,6 +148,32 @@ export function formatTemperature(temperature, unit = DEFAULT_WEATHER_UNIT) {
     if (!Number.isFinite(Number(temperature)))
         return `--${unitSymbol(unit)}`;
     return `${Math.round(Number(temperature))}${unitSymbol(unit)}`;
+}
+
+export function formatDegree(temperature) {
+    if (temperature === null || temperature === undefined || temperature === '')
+        return '—°';
+    if (!Number.isFinite(Number(temperature)))
+        return '—°';
+    return `${Math.round(Number(temperature))}°`;
+}
+
+export function formatSunTime(value) {
+    const match = String(value ?? '').match(/T(\d{2}):(\d{2})/);
+    return match ? `${match[1]}:${match[2]}` : '--:--';
+}
+
+export function temperatureRangeFraction(current, min, max) {
+    const now = Number(current);
+    const low = Number(min);
+    const high = Number(max);
+    if (![now, low, high].every(Number.isFinite) || high <= low)
+        return 0.5;
+    return Math.max(0, Math.min(1, (now - low) / (high - low)));
+}
+
+function optionalRound(value) {
+    return Number.isFinite(Number(value)) ? Math.round(Number(value)) : null;
 }
 
 export function parseWeatherCache(raw) {
@@ -130,7 +187,7 @@ export function parseWeatherCache(raw) {
             return null;
 
         return {
-            version: Number(data.version) || WEATHER_CACHE_VERSION,
+            version: Number(data.version) || 1,
             city: normalizeCity(data.city),
             resolvedName: String(data.resolvedName || data.city || DEFAULT_WEATHER_CITY),
             unit: normalizeWeatherUnit(data.unit),
@@ -141,6 +198,19 @@ export function parseWeatherCache(raw) {
             fetchedAt: Number(data.fetchedAt) || 0,
             latitude: Number(data.latitude),
             longitude: Number(data.longitude),
+            humidity: finiteOrNull(data.humidity),
+            feelsLike: finiteOrNull(data.feelsLike),
+            dewPoint: finiteOrNull(data.dewPoint),
+            precipitation: finiteOrNull(data.precipitation),
+            cloudCover: finiteOrNull(data.cloudCover),
+            windSpeed: finiteOrNull(data.windSpeed),
+            uvIndex: finiteOrNull(data.uvIndex),
+            tempMin: finiteOrNull(data.tempMin),
+            tempMax: finiteOrNull(data.tempMax),
+            sunrise: String(data.sunrise || ''),
+            sunset: String(data.sunset || ''),
+            windUnit: data.windUnit === 'mph' ? 'mph' : 'km/h',
+            isDay: data.isDay !== false,
         };
     } catch {
         return null;
@@ -160,6 +230,19 @@ export function serializeWeatherCache(reading) {
         fetchedAt: Number(reading.fetchedAt) || Date.now(),
         latitude: Number(reading.latitude),
         longitude: Number(reading.longitude),
+        humidity: finiteOrNull(reading.humidity),
+        feelsLike: finiteOrNull(reading.feelsLike),
+        dewPoint: finiteOrNull(reading.dewPoint),
+        precipitation: finiteOrNull(reading.precipitation),
+        cloudCover: finiteOrNull(reading.cloudCover),
+        windSpeed: finiteOrNull(reading.windSpeed),
+        uvIndex: finiteOrNull(reading.uvIndex),
+        tempMin: finiteOrNull(reading.tempMin),
+        tempMax: finiteOrNull(reading.tempMax),
+        sunrise: String(reading.sunrise || ''),
+        sunset: String(reading.sunset || ''),
+        windUnit: reading.windUnit === 'mph' ? 'mph' : 'km/h',
+        isDay: reading.isDay !== false,
     });
 }
 
@@ -175,7 +258,15 @@ export function isWeatherCacheFresh(cache, {
         return false;
     if (normalizeWeatherUnit(cache.unit) !== normalizeWeatherUnit(unit))
         return false;
+    if ((Number(cache.version) || 1) < WEATHER_CACHE_VERSION)
+        return false;
     return Number.isFinite(cache.fetchedAt) && (now - cache.fetchedAt) < maxAgeMs;
+}
+
+function detailValue(value, suffix = '') {
+    if (!Number.isFinite(Number(value)))
+        return '—';
+    return `${Math.round(Number(value))}${suffix}`;
 }
 
 export function weatherDisplayState({
@@ -193,13 +284,36 @@ export function weatherDisplayState({
 
     const parsed = cache && cache.temperature !== undefined ? cache : parseWeatherCache(cache);
     if (parsed && Number.isFinite(parsed.temperature)) {
+        const windUnit = parsed.windUnit === 'mph' ? 'mph' : 'km/h';
+        const precip = Number(parsed.precipitation);
+        const sixthLabel = Number.isFinite(precip) && precip > 0 ? 'Precip' : 'Dew point';
+        const sixthValue = Number.isFinite(precip) && precip > 0
+            ? `${precip.toFixed(1)} mm`
+            : formatDegree(parsed.dewPoint);
+
         return {
             visible: true,
             mode: 'ready',
             city: parsed.resolvedName || normalizeCity(city),
-            temperatureText: formatTemperature(parsed.temperature, parsed.unit || unit),
+            temperatureText: formatDegree(parsed.temperature),
             condition: parsed.condition,
             iconName: parsed.iconName,
+            tempMinText: formatDegree(parsed.tempMin),
+            tempMaxText: formatDegree(parsed.tempMax),
+            rangeFraction: temperatureRangeFraction(parsed.temperature, parsed.tempMin, parsed.tempMax),
+            feelsLikeText: formatDegree(parsed.feelsLike),
+            humidityText: detailValue(parsed.humidity, '%'),
+            windText: Number.isFinite(Number(parsed.windSpeed))
+                ? `${Math.round(Number(parsed.windSpeed))} ${windUnit}`
+                : '—',
+            uvText: Number.isFinite(Number(parsed.uvIndex))
+                ? String(Math.round(Number(parsed.uvIndex)))
+                : '—',
+            cloudText: detailValue(parsed.cloudCover, '%'),
+            sixthLabel,
+            sixthValue,
+            sunriseText: formatSunTime(parsed.sunrise),
+            sunsetText: formatSunTime(parsed.sunset),
         };
     }
 
@@ -207,8 +321,21 @@ export function weatherDisplayState({
         visible: true,
         mode: 'unavailable',
         city: normalizeCity(city),
-        temperatureText: `--${unitSymbol(unit)}`,
+        temperatureText: '—°',
         condition: 'Unavailable',
         iconName: 'weather-few-clouds-symbolic',
+        tempMinText: '—°',
+        tempMaxText: '—°',
+        rangeFraction: 0.5,
+        feelsLikeText: '—°',
+        humidityText: '—',
+        windText: '—',
+        uvText: '—',
+        cloudText: '—',
+        sixthLabel: 'Dew point',
+        sixthValue: '—°',
+        sunriseText: '--:--',
+        sunsetText: '--:--',
     };
 }
+

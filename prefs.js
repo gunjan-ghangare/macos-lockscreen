@@ -18,6 +18,26 @@ const WEIGHT_VALUES = ['sonoma', 'light', 'regular', 'medium', 'semibold'];
 const FORMAT_VALUES = ['system', '12h', '24h'];
 const FIT_VALUES = ['cover', 'contain'];
 const WEATHER_UNIT_VALUES = ['celsius', 'fahrenheit'];
+const WIDGET_POSITION_VALUES = [
+    'top-left',
+    'top-right',
+    'below-clock',
+    'center',
+    'left-side',
+    'right-side',
+    'bottom-left',
+    'bottom-right',
+];
+const WIDGET_POSITION_LABELS = [
+    'Top left',
+    'Top right',
+    'Below clock',
+    'Center',
+    'Left side',
+    'Right side',
+    'Bottom left',
+    'Bottom right',
+];
 
 function comboRow(title, subtitle, labels, values, settings, key) {
     const model = new Gtk.StringList();
@@ -46,6 +66,23 @@ function comboRow(title, subtitle, labels, values, settings, key) {
             row.selected = next;
     });
 
+    return row;
+}
+
+function offsetRow(title, subtitle, settings, key) {
+    const row = new Adw.SpinRow({
+        title,
+        subtitle,
+        adjustment: new Gtk.Adjustment({
+            lower: -400,
+            upper: 400,
+            step_increment: 4,
+            page_increment: 20,
+            value: settings.get_int(key),
+        }),
+        digits: 0,
+    });
+    settings.bind(key, row, 'value', Gio.SettingsBindFlags.DEFAULT);
     return row;
 }
 
@@ -321,6 +358,81 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT
         );
         widgetsGroup.add(controlsRow);
+
+        widgetsGroup.add(comboRow(
+            _('Weather position'),
+            _('Default is Bottom left, matching the corner weather panel.'),
+            WIDGET_POSITION_LABELS.map(label => _(label)),
+            WIDGET_POSITION_VALUES,
+            settings,
+            SETTINGS_KEYS.weatherPosition
+        ));
+        widgetsGroup.add(offsetRow(
+            _('Weather horizontal offset'),
+            _('Nudge Weather left or right, in pixels.'),
+            settings,
+            SETTINGS_KEYS.weatherOffsetX
+        ));
+        widgetsGroup.add(offsetRow(
+            _('Weather vertical offset'),
+            _('Nudge Weather up or down, in pixels.'),
+            settings,
+            SETTINGS_KEYS.weatherOffsetY
+        ));
+
+        const systemRow = new Adw.SwitchRow({
+            title: _('System widget'),
+            subtitle: _('Show load, battery, memory, uptime, and network on the lock screen.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.systemWidgetEnabled,
+            systemRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        widgetsGroup.add(systemRow);
+
+        widgetsGroup.add(comboRow(
+            _('System position'),
+            _('Default is Center, above Now Playing.'),
+            WIDGET_POSITION_LABELS.map(label => _(label)),
+            WIDGET_POSITION_VALUES,
+            settings,
+            SETTINGS_KEYS.systemPosition
+        ));
+        widgetsGroup.add(offsetRow(
+            _('System horizontal offset'),
+            _('Nudge System left or right, in pixels.'),
+            settings,
+            SETTINGS_KEYS.systemOffsetX
+        ));
+        widgetsGroup.add(offsetRow(
+            _('System vertical offset'),
+            _('Nudge System up or down, in pixels.'),
+            settings,
+            SETTINGS_KEYS.systemOffsetY
+        ));
+
+        widgetsGroup.add(comboRow(
+            _('Now Playing position'),
+            _('Default is Center, stacked below System.'),
+            WIDGET_POSITION_LABELS.map(label => _(label)),
+            WIDGET_POSITION_VALUES,
+            settings,
+            SETTINGS_KEYS.nowPlayingPosition
+        ));
+        widgetsGroup.add(offsetRow(
+            _('Now Playing horizontal offset'),
+            _('Nudge Now Playing left or right, in pixels.'),
+            settings,
+            SETTINGS_KEYS.nowPlayingOffsetX
+        ));
+        widgetsGroup.add(offsetRow(
+            _('Now Playing vertical offset'),
+            _('Nudge Now Playing up or down, in pixels.'),
+            settings,
+            SETTINGS_KEYS.nowPlayingOffsetY
+        ));
 
         const hideNotificationsRow = new Adw.SwitchRow({
             title: _('Hide notifications until Ctrl+N'),

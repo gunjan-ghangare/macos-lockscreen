@@ -264,29 +264,37 @@
   color: #ffffff;
 }
 
-.macos-lockscreen-widget-row {
-  spacing: 12px;
-}
-
-.macos-lockscreen-widget {
-  background-color: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 18px;
-  padding: 10px 12px;
-  spacing: 10px;
+.macos-lockscreen-weather {
+  spacing: 6px;
+  min-width: 220px;
+  max-width: 248px;
+  padding: 4px 2px;
+  background-color: transparent;
+  border: none;
   box-shadow: none;
 }
 
-.macos-lockscreen-widget-unavailable {
-  background-color: rgba(255, 255, 255, 0.10);
+.macos-lockscreen-weather-unavailable {
+  opacity: 0.78;
 }
 
-.macos-lockscreen-weather {
-  min-width: 168px;
+.macos-lockscreen-weather-location,
+.macos-lockscreen-weather-main,
+.macos-lockscreen-weather-range,
+.macos-lockscreen-weather-sun,
+.macos-lockscreen-weather-detail,
+.macos-lockscreen-weather-grid-row {
+  spacing: 6px;
+}
+
+.macos-lockscreen-weather-grid {
+  spacing: 6px;
+  padding-top: 4px;
 }
 
 .macos-lockscreen-weather-icon,
 .macos-lockscreen-weather StIcon,
+.macos-lockscreen-system StIcon,
 .macos-lockscreen-album-art-fallback,
 .macos-lockscreen-album-art StIcon,
 .macos-lockscreen-now-playing-button,
@@ -295,37 +303,115 @@
 }
 
 .macos-lockscreen-weather-icon {
-  icon-size: 28px;
-}
-
-.macos-lockscreen-weather-text {
-  spacing: 1px;
+  icon-size: 36px;
 }
 
 .macos-lockscreen-weather-temp {
   color: #ffffff;
   font-family: Cantarell;
-  font-size: 22px;
-  font-weight: 600;
+  font-size: 52px;
+  font-weight: 300;
 }
 
+.macos-lockscreen-weather-city,
 .macos-lockscreen-weather-condition,
-.macos-lockscreen-weather-city {
+.macos-lockscreen-weather-range-label,
+.macos-lockscreen-weather-detail-caption {
   color: rgba(255, 255, 255, 0.78);
   font-family: Cantarell;
   font-size: 11px;
   font-weight: 500;
 }
 
+.macos-lockscreen-weather-detail-value {
+  color: #ffffff;
+  font-family: Cantarell;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.macos-lockscreen-weather-range-track,
+.macos-lockscreen-now-playing-track {
+  background-color: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.macos-lockscreen-weather-range-fill {
+  background-color: rgba(255, 255, 255, 0.88);
+  border-radius: 999px;
+}
+
+.macos-lockscreen-system {
+  spacing: 8px;
+  min-width: 236px;
+  max-width: 268px;
+  padding: 12px 14px 12px 14px;
+  background-color: rgba(18, 36, 64, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+.macos-lockscreen-system-header {
+  color: rgba(255, 255, 255, 0.72);
+  font-family: Cantarell;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.macos-lockscreen-system-body {
+  spacing: 16px;
+}
+
+.macos-lockscreen-system-load {
+  spacing: 0px;
+  min-width: 72px;
+}
+
+.macos-lockscreen-system-load-value {
+  color: #ffffff;
+  font-family: Cantarell;
+  font-size: 34px;
+  font-weight: 300;
+}
+
+.macos-lockscreen-system-load-caption {
+  color: rgba(255, 255, 255, 0.62);
+  font-family: Cantarell;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.macos-lockscreen-system-stats {
+  spacing: 5px;
+}
+
+.macos-lockscreen-system-stat {
+  spacing: 6px;
+}
+
+.macos-lockscreen-system-stat-value {
+  color: rgba(255, 255, 255, 0.92);
+  font-family: Cantarell;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .macos-lockscreen-now-playing {
-  min-width: 268px;
-  max-width: 320px;
+  spacing: 12px;
+  min-width: 320px;
+  max-width: 360px;
+  padding: 12px;
+  background-color: rgba(92, 42, 32, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  box-shadow: none;
 }
 
 .macos-lockscreen-album-art {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
+  width: 104px;
+  height: 104px;
+  border-radius: 16px;
   background-color: rgba(255, 255, 255, 0.14);
   background-repeat: no-repeat;
   background-size: cover;
@@ -336,26 +422,39 @@
 }
 
 .macos-lockscreen-now-playing-meta {
-  spacing: 2px;
-  width: 132px;
+  spacing: 3px;
+  width: 196px;
 }
 
 .macos-lockscreen-now-playing-title {
   color: #ffffff;
   font-family: Cantarell;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.macos-lockscreen-now-playing-artist {
+.macos-lockscreen-now-playing-artist,
+.macos-lockscreen-now-playing-album,
+.macos-lockscreen-now-playing-time {
   color: rgba(255, 255, 255, 0.72);
   font-family: Cantarell;
   font-size: 11px;
   font-weight: 400;
 }
 
+.macos-lockscreen-now-playing-progress {
+  spacing: 6px;
+  padding-top: 4px;
+}
+
+.macos-lockscreen-now-playing-fill {
+  background-color: #30d158;
+  border-radius: 999px;
+}
+
 .macos-lockscreen-now-playing-controls {
-  spacing: 4px;
+  spacing: 10px;
+  padding-top: 4px;
 }
 
 .macos-lockscreen-now-playing-button {
@@ -368,8 +467,21 @@
   box-shadow: none;
 }
 
+.macos-lockscreen-now-playing-play {
+  width: 34px;
+  height: 34px;
+  background-color: #30d158;
+  padding: 6px;
+}
+
 .macos-lockscreen-now-playing-button:hover,
 .macos-lockscreen-now-playing-button:focus {
   background-color: rgba(255, 255, 255, 0.28);
+  box-shadow: none;
+}
+
+.macos-lockscreen-now-playing-play:hover,
+.macos-lockscreen-now-playing-play:focus {
+  background-color: #3adf68;
   box-shadow: none;
 }

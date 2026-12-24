@@ -17,8 +17,14 @@ import {
     ESC_HINT_HEIGHT,
     PILL_HEIGHT,
     PILL_WIDTH,
+    SETTINGS_KEYS,
 } from './constants.js';
-import {placeWidgetRow} from './widgetLayout.js';
+import {
+    DEFAULT_WIDGET_POSITIONS,
+    clampWidgetOffset,
+    normalizeWidgetPosition,
+    placeLockWidgets,
+} from './widgetLayout.js';
 
 export const MacOSStackLayout = GObject.registerClass(
 class MacOSStackLayout extends Clutter.LayoutManager {
@@ -66,7 +72,7 @@ class MacOSStackLayout extends Clutter.LayoutManager {
 
 export const MacOSUnlockLayout = GObject.registerClass(
 class MacOSUnlockLayout extends Clutter.LayoutManager {
-    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgetRow) {
+    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgets, settings) {
         super._init();
 
         this._dialog = dialog;
@@ -74,7 +80,8 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._userBlock = userBlock;
         this._idleHint = idleHint;
         this._escHint = escHint;
-        this._widgetRow = widgetRow;
+        this._widgets = widgets;
+        this._settings = settings;
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
@@ -140,27 +147,23 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._dialog._stack.allocate(actorBox);
 
         const [, clockNatHeight] = this._clockBlock.get_preferred_height(-1);
-        let widgetBottom = topOffset + clockNatHeight;
-        if (this._widgetRow?.visible) {
-            const [, rowNatHeight] = this._widgetRow.get_preferred_height(-1);
-            const [, rowNatWidth] = this._widgetRow.get_preferred_width(-1);
-            const placed = placeWidgetRow({
-                screenWidth,
-                screenHeight,
-                clockBottom: topOffset + clockNatHeight,
-                userTop,
-                rowWidth: rowNatWidth,
-                rowHeight: rowNatHeight,
-            });
-            actorBox.x1 = placed.x;
-            actorBox.y1 = placed.y;
-            actorBox.x2 = placed.x + placed.width;
-            actorBox.y2 = placed.y + placed.height;
-            this._widgetRow.allocate(actorBox);
-            widgetBottom = placed.y + placed.height;
-        } else if (this._widgetRow) {
-            this._allocateHidden(this._widgetRow, actorBox);
-        }
+        const [, clockNatWidth] = this._clockBlock.get_preferred_width(-1);
+        const clockBottom = topOffset + clockNatHeight;
+        const placed = placeLockWidgets({
+            screenWidth,
+            screenHeight,
+            clockTop: topOffset,
+            clockBottom,
+            clockWidth: clockNatWidth,
+            userTop,
+            weather: this._widgetSpec(this._widgets?.weather, SETTINGS_KEYS.weatherPosition, SETTINGS_KEYS.weatherOffsetX, SETTINGS_KEYS.weatherOffsetY, DEFAULT_WIDGET_POSITIONS.weather),
+            system: this._widgetSpec(this._widgets?.system, SETTINGS_KEYS.systemPosition, SETTINGS_KEYS.systemOffsetX, SETTINGS_KEYS.systemOffsetY, DEFAULT_WIDGET_POSITIONS.system),
+            nowPlaying: this._widgetSpec(this._widgets?.nowPlaying, SETTINGS_KEYS.nowPlayingPosition, SETTINGS_KEYS.nowPlayingOffsetX, SETTINGS_KEYS.nowPlayingOffsetY, DEFAULT_WIDGET_POSITIONS.nowPlaying),
+        });
+
+        this._allocatePlaced(this._widgets?.weather, placed.weather, actorBox);
+        this._allocatePlaced(this._widgets?.system, placed.system, actorBox);
+        this._allocatePlaced(this._widgets?.nowPlaying, placed.nowPlaying, actorBox);
 
         const notifications = this._dialog._notificationsBox;
         if (notifications?.visible) {
@@ -168,7 +171,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
             const [, notificationsNatWidth] = notifications.get_preferred_width(-1);
             const maxHeight = Math.min(notificationsNatHeight, Math.round(screenHeight * 0.2));
             actorBox.x1 = Math.floor((screenWidth - notificationsNatWidth) / 2);
-            actorBox.y1 = Math.max(widgetBottom + 8, userTop - maxHeight - 12);
+            actorBox.y1 = Math.max(clockBottom + 8, userTop - maxHeight - 12);
             actorBox.x2 = actorBox.x1 + notificationsNatWidth;
             actorBox.y2 = actorBox.y1 + maxHeight;
             notifications.allocate(actorBox);
@@ -203,6 +206,37 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         } else if (bottomButtons) {
             this._allocateHidden(bottomButtons, actorBox);
         }
+    }
+
+    _widgetSpec(actor, positionKey, offsetXKey, offsetYKey, fallbackPosition) {
+        if (!actor)
+            return {visible: false};
+
+        const [, height] = actor.get_preferred_height(-1);
+        const [, width] = actor.get_preferred_width(-1);
+        return {
+            visible: Boolean(actor.visible),
+            width,
+            height,
+            position: normalizeWidgetPosition(this._settings?.get_string?.(positionKey), fallbackPosition),
+            offsetX: clampWidgetOffset(this._settings?.get_int?.(offsetXKey)),
+            offsetY: clampWidgetOffset(this._settings?.get_int?.(offsetYKey)),
+        };
+    }
+
+    _allocatePlaced(actor, placed, actorBox) {
+        if (!actor)
+            return;
+        if (!actor.visible || !placed) {
+            this._allocateHidden(actor, actorBox);
+            return;
+        }
+
+        actorBox.x1 = placed.x;
+        actorBox.y1 = placed.y;
+        actorBox.x2 = placed.x + placed.width;
+        actorBox.y2 = placed.y + placed.height;
+        actor.allocate(actorBox);
     }
 
     _allocateCentered(actor, actorBox, screenWidth, y) {
