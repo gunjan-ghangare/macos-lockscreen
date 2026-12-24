@@ -5,5 +5,5 @@
     "shell-version": ["51"],
     "session-modes": ["user", "unlock-dialog"],
     "settings-schema": "org.gnome.shell.extensions.macos-lockscreen",
-    "url": "https://origin.cursor.com/git/gunjan-ghangare/tmp-a505eeb51932546f"
+    "url": "https://github.com/gunjan-ghangare/macos-lockscreen"
 }

@@ -21,6 +21,7 @@ assert m["uuid"]=="$(UUID)"; \
 assert m["shell-version"]==["51"]; \
 assert m["session-modes"]==["user","unlock-dialog"]; \
 assert m["settings-schema"]=="org.gnome.shell.extensions.macos-lockscreen"; \
+assert m["url"]=="https://github.com/gunjan-ghangare/macos-lockscreen"; \
 print("metadata.json: ok")'
 
 check-schema: schemas
