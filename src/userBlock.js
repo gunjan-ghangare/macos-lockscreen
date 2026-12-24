@@ -96,6 +96,10 @@ class MacOSUserBlock extends St.BoxLayout {
         clickGesture.connectObject('recognize', () => this._activate(), this);
         this.add_action(clickGesture);
 
+        const keyController = new Clutter.KeyController();
+        keyController.connectObject('key-press', () => this._onKeyPress(keyController), this);
+        this.add_action(keyController);
+
         this._user.connectObject(
             'notify::is-loaded', () => this._syncUser(),
             'changed', () => this._syncUser(),
@@ -137,11 +141,11 @@ class MacOSUserBlock extends St.BoxLayout {
         this._onActivate?.();
     }
 
-    vfunc_key_press_event(event) {
+    _onKeyPress(keyController) {
         if (this._promptVisible)
             return Clutter.EVENT_PROPAGATE;
 
-        const symbol = event.get_key_symbol();
+        const [, symbol] = keyController.get_key();
         if (symbol === Clutter.KEY_Return ||
             symbol === Clutter.KEY_KP_Enter ||
             symbol === Clutter.KEY_space) {

@@ -155,8 +155,6 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             height: ART_SIZE,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-            x_fill: false,
-            y_fill: false,
             clip_to_allocation: true,
         });
         this._artFallback = new St.Icon({
@@ -165,6 +163,8 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             icon_size: 22,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            x_expand: false,
+            y_expand: false,
             style: 'color: rgba(255, 255, 255, 0.92);',
         });
         this._artBin.child = this._artFallback;
@@ -204,13 +204,9 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._controls.add_child(this._nextButton);
         this.add_child(this._controls);
 
-        this.connectObject(
-            'button-press-event',
-            () => Clutter.EVENT_STOP,
-            'touch-event',
-            () => Clutter.EVENT_STOP,
-            this
-        );
+        const clickGesture = new Clutter.ClickGesture();
+        clickGesture.connectObject('recognize', () => {}, this);
+        this.add_action(clickGesture);
 
         this._settings.connectObject('changed', () => this.syncSettings(), this);
         this.connectObject('destroy', () => this._onDestroy(), this);
@@ -442,8 +438,10 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
     _showFallbackArt() {
         this._artBin.style = null;
-        this._artBin.x_fill = false;
-        this._artBin.y_fill = false;
+        this._artFallback.x_align = Clutter.ActorAlign.CENTER;
+        this._artFallback.y_align = Clutter.ActorAlign.CENTER;
+        this._artFallback.x_expand = false;
+        this._artFallback.y_expand = false;
         this._artFallback.show();
         this._showingArt = false;
     }
@@ -456,8 +454,6 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
         const uri = Gio.File.new_for_path(path).get_uri();
         this._artFallback.hide();
-        this._artBin.x_fill = true;
-        this._artBin.y_fill = true;
         this._artBin.style = `background-image: url("${uri}"); background-size: cover; background-repeat: no-repeat;`;
         this._showingArt = true;
         return true;
