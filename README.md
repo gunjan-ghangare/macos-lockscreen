@@ -1,21 +1,27 @@
 # macOS Lock Screen
 
-GNOME Shell 51 extension (`macos-lockscreen@gunjan-ghangare`) that restyles the in-session lock screen to match a macOS Sonoma/Sequoia lock screen.
+GNOME Shell 51 extension (`macos-lockscreen@gunjan-ghangare`) that restyles the in-session lock screen to match macOS Sonoma/Sequoia.
 
-The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large semi-transparent clock, and reveals a translucent capsule password field only after you click the user block or start typing.
+Homepage: [https://github.com/gunjan-ghangare/macos-lockscreen](https://github.com/gunjan-ghangare/macos-lockscreen)
+
+The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a translucent capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: flat translucency only, with no live backdrop blur.
 
 ## Features
 
-- Crisp, unblurred lock screen wallpaper (GNOME's default lock screen blur is removed)
-- Optional custom lock screen wallpaper chosen from a local image file
-- Optional Weather widget with cached Open-Meteo readings for a chosen city
-- Optional System widget with load, battery, memory, uptime, and network status
-- Optional Now Playing widget with MPRIS album art, progress, and playback controls
-- Per-widget lock screen positions with pixel offsets
-- Lock screen notifications hidden by default, toggled with `Ctrl+N`
-- Transparent top bar with empty left/center and optional white status items on the right
+- GNOME Shell 51 support, including Wayland lock screens
+- Crisp, unblurred lock screen wallpaper
+- Optional custom lock screen wallpaper from a local image, with Cover or Contain fit and a darkening scrim
 - Upper-center locale-aware date and large clock with a round-dotted colon
 - 12-hour / 24-hour clock that follows the system setting, with an optional override
+- Clock font weight, opacity, and size from 72–160 px (default 128 px)
+- Lock screen widgets:
+  - Borderless Weather panel with cached Open-Meteo readings
+  - System stats card with load, battery, RAM, uptime, and network status
+  - Now Playing card with MPRIS album cover art, progress bar, and Play/Pause controls
+- Idle MPRIS players such as `kdeconnect.mpris_*` with no real track title stay hidden
+- Per-widget toggles, position presets (`bottom-left`, `center`, `right-side`, and others), and X/Y offsets
+- Lock screen notifications hidden by default, toggled with `Ctrl+N`
+- Transparent top bar with empty left/center and optional white status items on the right
 - Lower-center user block with AccountsService avatar or a monogram fallback
 - Optional orange logged-in checkmark badge
 - Idle helper text: `Click or start typing to unlock`
@@ -26,13 +32,43 @@ The lock screen keeps the desktop wallpaper crisp and unblurred, shows a large s
 - Lightweight GTK4/Adwaita preferences
 - Full `disable()` cleanup that restores GNOME's default lock screen
 
-This extension uses flat CSS alpha translucency only. It does not use live backdrop blur.
-
 ## Requirements
 
 - GNOME Shell 51
 - `glib-compile-schemas` (from `libglib2.0-bin` or equivalent)
 - `zip` if you build the archive with `make`
+
+## Install
+
+Clone the public repository and build the extension:
+
+```bash
+git clone https://github.com/gunjan-ghangare/macos-lockscreen.git
+cd macos-lockscreen
+make
+gnome-extensions install --force dist/macos-lockscreen@gunjan-ghangare.shell-extension.zip
+```
+
+Log out and back in. Wayland requires a full log out. On X11 you can restart GNOME Shell with `Alt+F2`, then `r`.
+
+### Manual copy
+
+```bash
+make schemas
+mkdir -p ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare
+cp -r metadata.json extension.js prefs.js stylesheet.css schemas src \
+  ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare/
+```
+
+## Enable
+
+```bash
+gnome-extensions enable macos-lockscreen@gunjan-ghangare
+```
+
+You can also enable it in the Extensions app or Extension Manager.
+
+Lock the screen with `Super+L` to see the idle lock screen. Click the user block or start typing to reveal the password field. Press `Esc` to return to the idle state. Notifications stay hidden until you press `Ctrl+N`.
 
 ## Build
 
@@ -55,36 +91,6 @@ make check-zip   # build and verify the installable archive
 make clean
 ```
 
-## Install
-
-### From the zip archive
-
-```bash
-make
-gnome-extensions install --force dist/macos-lockscreen@gunjan-ghangare.shell-extension.zip
-```
-
-Log out and back in, or restart GNOME Shell on X11 with `Alt+F2`, then `r`. Wayland requires a full log out.
-
-### Manual copy
-
-```bash
-make schemas
-mkdir -p ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare
-cp -r metadata.json extension.js prefs.js stylesheet.css schemas src \
-  ~/.local/share/gnome-shell/extensions/macos-lockscreen@gunjan-ghangare/
-```
-
-## Enable
-
-```bash
-gnome-extensions enable macos-lockscreen@gunjan-ghangare
-```
-
-You can also enable it in the Extensions app or Extension Manager.
-
-Lock the screen with `Super+L` to see the idle lock screen. Click the user block or start typing to reveal the password field. Press `Esc` to return to the idle state. Notifications stay hidden until you press `Ctrl+N`.
-
 ## Preferences
 
 Open the preferences window with:
@@ -97,12 +103,14 @@ Available settings:
 
 - Clock font weight: Sonoma default, or lighter/heavier Tahoe-style weights
 - Clock opacity
-- Clock size in pixels, default 128
+- Clock size from 72–160 px, default 128 px
 - Clock format: system default, 12-hour, or 24-hour
 - Show or hide the logged-in badge
 - Show or hide top-right status items
 - Custom lock screen wallpaper: enable it, choose a PNG/JPEG/WebP/BMP/GIF image, set Cover or Contain, adjust darkening, or Clear to restore the default background
-- Lock Screen Widgets: enable Weather, System, and Now Playing independently; set the city (default Nagpur) and °C/°F; show or hide playback buttons; choose each widget's position and X/Y offsets; and hide notifications until `Ctrl+N`
+- Lock Screen Widgets: enable Weather, System, and Now Playing independently; set the city (default Nagpur) and °C/°F; show or hide playback buttons; choose each widget's position preset and X/Y offsets; and hide notifications until `Ctrl+N`
+
+Default widget placement is Weather at bottom left, System in the center, and Now Playing stacked below System.
 
 ## Disable and uninstall
 
@@ -162,3 +170,4 @@ journalctl --user -f -o cat
 - The extension stays active in the `unlock-dialog` session mode so it can restyle the lock screen while the session is locked.
 - Login Options and Switch User remain available so authentication is not blocked by the visual restyle.
 - Notifications are hidden on the lock screen until `Ctrl+N`, then hidden again the next time the screen locks. Disabling the extension restores GNOME's original lock screen notifications.
+- Source and releases: [https://github.com/gunjan-ghangare/macos-lockscreen](https://github.com/gunjan-ghangare/macos-lockscreen)
