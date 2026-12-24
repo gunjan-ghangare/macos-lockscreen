@@ -35,8 +35,8 @@ export function fetchBytes(session, url, cancellable, {accept = ''} = {}) {
         try {
             message = Soup.Message.new('GET', url);
             if (accept) {
-                const headers = message.get_request_headers?.() ?? message.request_headers;
-                headers?.append?.('Accept', accept);
+                const headers = message.get_request_headers();
+                headers.append('Accept', accept);
             }
         } catch (e) {
             reject(e);

@@ -8,7 +8,7 @@ ZIP := $(DIST)/$(UUID).shell-extension.zip
 JS_FILES := extension.js prefs.js $(wildcard src/*.js)
 CSS_FILES := stylesheet.css
 
-.PHONY: all schemas zip check check-metadata check-schema check-syntax check-css check-unit check-zip install clean
+.PHONY: all schemas zip check check-metadata check-schema check-syntax check-css check-compat check-unit check-zip install clean
 
 all: zip
 
@@ -50,10 +50,19 @@ families=re.findall(r"font-family:\\s*([^;]+);", css); \
 assert all("," not in fam for fam in families), families; \
 print("stylesheet.css: ok")'
 
+check-compat:
+	python3 -c 'from pathlib import Path; \
+files=[Path("extension.js"), Path("prefs.js"), *sorted(Path("src").glob("*.js"))]; \
+forbidden=["x_fill","y_fill","Clutter.Image","Clutter.ClickAction","Clutter.TapAction","Clutter.get_default_backend","Shell.GLSLEffect","Meta.Rectangle","Clutter.Color","GdkPixbuf","button-press-event","touch-event","key-press-event","vfunc_key_press_event"]; \
+hits=[]; \
+[hits.append(f"{path}: {token}") for path in files for token in forbidden if token in path.read_text()]; \
+assert not hits, hits; \
+print("shell 51 compat: ok")'
+
 check-unit:
 	node --test tests/*.test.mjs
 
-check: check-metadata check-schema check-syntax check-css check-unit
+check: check-metadata check-schema check-syntax check-css check-compat check-unit
 
 zip: check
 	rm -rf $(PACK) $(ZIP)

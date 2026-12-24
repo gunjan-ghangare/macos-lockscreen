@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {readdirSync, readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function extensionJsFiles() {
+    const files = ['extension.js', 'prefs.js'];
+    for (const name of readdirSync(join(root, 'src'))) {
+        if (name.endsWith('.js'))
+            files.push(join('src', name));
+    }
+    return files;
+}
+
+const FORBIDDEN = [
+    {pattern: /\bx_fill\b/, reason: 'St.Bin x_fill was removed; use child Clutter.ActorAlign / expand'},
+    {pattern: /\by_fill\b/, reason: 'St.Bin y_fill was removed; use child Clutter.ActorAlign / expand'},
+    {pattern: /\bvertical\s*:/, reason: 'St widget vertical was removed; use orientation: Clutter.Orientation'},
+    {pattern: /\bClutter\.Image\b/, reason: 'Clutter.Image was removed; use St.ImageContent or CSS backgrounds'},
+    {pattern: /\bClutter\.ClickAction\b/, reason: 'Clutter.ClickAction was removed; use Clutter.ClickGesture'},
+    {pattern: /\bClutter\.TapAction\b/, reason: 'Clutter.TapAction was removed; use Clutter.ClickGesture'},
+    {pattern: /\bClutter\.get_default_backend\b/, reason: 'Clutter.get_default_backend was removed'},
+    {pattern: /\bShell\.GLSLEffect\b/, reason: 'Shell.GLSLEffect was removed; use Clutter.ShaderEffect'},
+    {pattern: /\bMeta\.Rectangle\b/, reason: 'Meta.Rectangle was removed; use Mtk.Rectangle'},
+    {pattern: /\bClutter\.Color\b/, reason: 'Clutter.Color was removed; use Cogl.Color'},
+    {pattern: /\bGdkPixbuf\b/, reason: 'lock screen rendering should not depend on GdkPixbuf'},
+    {pattern: /button-press-event|touch-event|key-press-event|vfunc_key_press_event/, reason: 'direct Clutter event signals are deprecated; use event controllers'},
+];
+
+test('extension JS avoids GNOME Shell APIs removed or deprecated by Shell 51', () => {
+    const hits = [];
+    for (const relative of extensionJsFiles()) {
+        const source = readFileSync(join(root, relative), 'utf8');
+        for (const rule of FORBIDDEN) {
+            if (rule.pattern.test(source))
+                hits.push(`${relative}: ${rule.reason}`);
+        }
+    }
+    assert.deepEqual(hits, []);
+});
+
+test('Now Playing album art uses St.Bin child alignment instead of fill properties', () => {
+    const source = readFileSync(join(root, 'src/nowPlayingWidget.js'), 'utf8');
+    assert.match(source, /new St\.Bin\(/);
+    assert.match(source, /x_align:\s*Clutter\.ActorAlign\.CENTER/);
+    assert.match(source, /y_align:\s*Clutter\.ActorAlign\.CENTER/);
+    assert.doesNotMatch(source, /\bx_fill\b/);
+    assert.doesNotMatch(source, /\by_fill\b/);
+});

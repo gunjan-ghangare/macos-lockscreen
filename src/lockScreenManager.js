@@ -387,10 +387,22 @@ export class LockScreenManager {
             opacity: 0,
             reactive: false,
         });
-        const widgetRow = new MacOSWidgetRow(this._settings);
+        let widgetRow = null;
+        try {
+            widgetRow = new MacOSWidgetRow(this._settings);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: failed to create the lock screen widget row');
+            try {
+                widgetRow?.destroy();
+            } catch {
+                // Ignore a partially constructed widget row.
+            }
+            widgetRow = null;
+        }
 
         mainBox.add_child(clock);
-        mainBox.add_child(widgetRow);
+        if (widgetRow)
+            mainBox.add_child(widgetRow);
         mainBox.add_child(userBlock);
         mainBox.add_child(idleHint);
         mainBox.add_child(escHint);
