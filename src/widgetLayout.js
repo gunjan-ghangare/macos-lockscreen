@@ -4,6 +4,12 @@
  * the clock and the avatar/password pill.
  */
 
+import {
+    clockBlockHeight,
+    clockBlockWidth,
+    clockFontSizeForScreen,
+} from './clockSettings.js';
+
 export const WIDGET_GAP = 12;
 export const WIDGET_SIDE_MARGIN = 16;
 export const WIDGET_TOP_MARGIN = 40;
@@ -334,9 +340,10 @@ function reclampOrigin(placed, shared) {
     };
 }
 
-export function estimateLaptopLayout(screenWidth, screenHeight) {
+export function estimateLaptopLayout(screenWidth, screenHeight, clockSize = 128) {
     const topOffset = Math.max(24, Math.round(screenHeight * 0.05));
-    const clockHeight = Math.round(Math.max(64, Math.min(108, screenHeight * 0.12))) + 28;
+    const fontSize = clockFontSizeForScreen(clockSize, screenHeight);
+    const clockHeight = clockBlockHeight(fontSize);
     const clockBottom = topOffset + clockHeight;
     const userHeight = 92;
     const userTop = screenHeight - 48 - 16 - 10 - 40 - 10 - userHeight;
@@ -345,7 +352,7 @@ export function estimateLaptopLayout(screenWidth, screenHeight) {
         screenHeight,
         clockTop: topOffset,
         clockBottom,
-        clockWidth: Math.round(Math.min(420, screenWidth * 0.28)),
+        clockWidth: clockBlockWidth(fontSize, screenWidth),
         userTop,
         weatherWidth: 228,
         weatherHeight: 268,

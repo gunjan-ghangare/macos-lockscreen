@@ -12,6 +12,11 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {
+    clockDateSizeForScreen,
+    clockFontSizeForScreen,
+    DEFAULT_CLOCK_SIZE,
+} from './clockSettings.js';
+import {
     CLOCK_WEIGHTS,
     DESKTOP_CLOCK_FORMAT_KEY,
     DESKTOP_INTERFACE_SCHEMA,
@@ -46,8 +51,9 @@ class MacOSLockClock extends St.BoxLayout {
         this._desktopSettings = new Gio.Settings({schema_id: DESKTOP_INTERFACE_SCHEMA});
         this._timeoutId = 0;
         this._destroyed = false;
-        this._fontSize = 108;
+        this._fontSize = DEFAULT_CLOCK_SIZE;
         this._dateSize = 18;
+        this._screenHeight = 1080;
         this._fontWeight = CLOCK_WEIGHTS.sonoma;
 
         this._dateLabel = new St.Label({
@@ -108,16 +114,24 @@ class MacOSLockClock extends St.BoxLayout {
         this._fontWeight = CLOCK_WEIGHTS[weightKey] ?? CLOCK_WEIGHTS.sonoma;
         const opacity = Math.round(this._settings.get_double(SETTINGS_KEYS.clockOpacity) * 255);
 
-        this._applyLabelStyles();
+        this._applyScale();
         this._timeRow.opacity = opacity;
         this._updateClock();
     }
 
     applyScale(screenHeight) {
-        const fontSize = Math.round(Math.max(64, Math.min(108, screenHeight * 0.12)));
-        const dateSize = Math.round(Math.max(14, Math.min(18, screenHeight * 0.022)));
-        if (fontSize === this._fontSize && dateSize === this._dateSize)
+        this._screenHeight = screenHeight;
+        this._applyScale();
+    }
+
+    _applyScale() {
+        const preferred = this._settings?.get_int?.(SETTINGS_KEYS.clockSize);
+        const fontSize = clockFontSizeForScreen(preferred, this._screenHeight);
+        const dateSize = clockDateSizeForScreen(this._screenHeight, fontSize);
+        if (fontSize === this._fontSize && dateSize === this._dateSize) {
+            this._applyLabelStyles();
             return;
+        }
 
         this._fontSize = fontSize;
         this._dateSize = dateSize;
@@ -133,6 +147,9 @@ class MacOSLockClock extends St.BoxLayout {
         const dot = Math.max(7, Math.round(this._fontSize * 0.1));
         this._colonDotTop.set_size(dot, dot);
         this._colonDotBottom.set_size(dot, dot);
+        const colonPad = Math.max(12, Math.round(this._fontSize * 0.16));
+        this._colon.style = `padding: ${colonPad}px 2px 0px 2px;`;
+        this._colon.set_spacing?.(Math.max(12, Math.round(this._fontSize * 0.14)));
     }
 
     _use24HourClock() {

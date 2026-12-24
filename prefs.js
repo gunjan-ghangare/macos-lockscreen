@@ -69,6 +69,23 @@ function comboRow(title, subtitle, labels, values, settings, key) {
     return row;
 }
 
+function offsetlessClockSizeRow(settings) {
+    const row = new Adw.SpinRow({
+        title: _('Clock size'),
+        subtitle: _('Preferred lock screen clock size in pixels.'),
+        adjustment: new Gtk.Adjustment({
+            lower: 72,
+            upper: 160,
+            step_increment: 2,
+            page_increment: 8,
+            value: settings.get_int(SETTINGS_KEYS.clockSize),
+        }),
+        digits: 0,
+    });
+    settings.bind(SETTINGS_KEYS.clockSize, row, 'value', Gio.SettingsBindFlags.DEFAULT);
+    return row;
+}
+
 function offsetRow(title, subtitle, settings, key) {
     const row = new Adw.SpinRow({
         title,
@@ -172,6 +189,8 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
         });
         settings.bind('clock-opacity', opacityRow, 'value', Gio.SettingsBindFlags.DEFAULT);
         clockGroup.add(opacityRow);
+
+        clockGroup.add(offsetlessClockSizeRow(settings));
 
         clockGroup.add(comboRow(
             _('Clock format'),

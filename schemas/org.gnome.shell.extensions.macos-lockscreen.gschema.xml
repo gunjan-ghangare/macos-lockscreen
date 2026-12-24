@@ -20,6 +20,12 @@
       <summary>Lock screen clock opacity</summary>
       <description>Opacity of the large lock screen clock, from 0.35 to 1.0.</description>
     </key>
+    <key name="clock-size" type="i">
+      <range min="72" max="160"/>
+      <default>128</default>
+      <summary>Lock screen clock size</summary>
+      <description>Preferred lock screen clock size in pixels, from 72 to 160. The default is 128.</description>
+    </key>
     <key name="clock-format" type="s">
       <choices>
         <choice value="system"/>
