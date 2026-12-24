@@ -25,6 +25,7 @@ export const SETTINGS_KEYS = {
     clockFontWeight: 'clock-font-weight',
     clockOpacity: 'clock-opacity',
     clockFormat: 'clock-format',
+    clockSize: 'clock-size',
     showLoggedInBadge: 'show-logged-in-badge',
     showStatusItems: 'show-status-items',
     customWallpaperEnabled: 'custom-wallpaper-enabled',

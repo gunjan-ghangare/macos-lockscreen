@@ -97,6 +97,7 @@ Available settings:
 
 - Clock font weight: Sonoma default, or lighter/heavier Tahoe-style weights
 - Clock opacity
+- Clock size in pixels, default 128
 - Clock format: system default, 12-hour, or 24-hour
 - Show or hide the logged-in badge
 - Show or hide top-right status items
