@@ -192,7 +192,7 @@ export function buildFrostedWallpaper(source, {
         fit,
         scrim,
     });
-    const blurred = saturateRgba(boxBlurRgba(fitted.buffer, fitted.width, fitted.height), 1.2);
+    const blurred = brightenRgba(saturateRgba(boxBlurRgba(fitted.buffer, fitted.width, fitted.height), 1.25), 1.16);
     return {
         buffer: blurred,
         width: fitted.width,
@@ -222,7 +222,7 @@ export function bakeFrostedCard({
     screenHeight,
     rect,
     radius = 26,
-    tint = {r: 12, g: 18, b: 16, a: 0.22},
+    tint = {r: 255, g: 255, b: 255, a: 0.17},
 } = {}) {
     const cardW = Math.max(1, Math.round(rect?.width || 1));
     const cardH = Math.max(1, Math.round(rect?.height || 1));
@@ -257,6 +257,19 @@ export function bakeFrostedCard({
     }
 
     return {buffer: out, width: cardW, height: cardH, stride: cardW * 4, format: 'rgba'};
+}
+
+export function brightenRgba(buffer, amount = 1.16) {
+    const src = buffer instanceof Uint8Array ? buffer : Uint8Array.from(buffer ?? []);
+    const out = new Uint8Array(src.length);
+    const gain = Math.max(0, Number(amount) || 1);
+    for (let i = 0; i < src.length; i += 4) {
+        out[i] = clampByte(src[i] * gain);
+        out[i + 1] = clampByte(src[i + 1] * gain);
+        out[i + 2] = clampByte(src[i + 2] * gain);
+        out[i + 3] = src[i + 3];
+    }
+    return out;
 }
 
 export function saturateRgba(buffer, amount = 1.2) {
