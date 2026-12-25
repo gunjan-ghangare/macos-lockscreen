@@ -428,11 +428,19 @@ export function fallbackContrastTheme({surface = true} = {}) {
 export const GLASS_RADIUS = 26;
 
 function frostAlpha(theme) {
+    if (theme.frost === FROST_LIGHT) {
+        if (theme.strength === STRENGTH_STRONG)
+            return 0.14;
+        if (theme.strength === STRENGTH_MEDIUM)
+            return 0.12;
+        return 0.10;
+    }
+
     if (theme.strength === STRENGTH_STRONG)
-        return 0.20;
+        return 0.26;
     if (theme.strength === STRENGTH_MEDIUM)
-        return 0.17;
-    return 0.14;
+        return 0.22;
+    return 0.18;
 }
 
 function mixChannel(base, tint, amount) {
@@ -441,7 +449,17 @@ function mixChannel(base, tint, amount) {
 
 export function cardBackgroundCss(theme) {
     const alpha = frostAlpha(theme);
-    return `rgba(255, 255, 255, ${alpha})`;
+    if (theme.frost === FROST_LIGHT) {
+        const r = mixChannel(246, theme.tint.r, 0.10);
+        const g = mixChannel(248, theme.tint.g, 0.10);
+        const b = mixChannel(250, theme.tint.b, 0.10);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    const r = mixChannel(12, theme.tint.r, 0.22);
+    const g = mixChannel(18, theme.tint.g, 0.22);
+    const b = mixChannel(16, theme.tint.b, 0.22);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export function glassGradientCss(theme) {
@@ -454,9 +472,9 @@ export function cardBorderCss(theme) {
 }
 
 export function glassBorderSides(theme) {
-    const hairline = theme.ink === INK_DARK
-        ? 'rgba(255, 255, 255, 0.36)'
-        : 'rgba(255, 255, 255, 0.34)';
+    const hairline = theme.frost === FROST_LIGHT
+        ? 'rgba(255, 255, 255, 0.32)'
+        : 'rgba(255, 255, 255, 0.24)';
     return {
         top: hairline,
         left: hairline,

@@ -505,6 +505,7 @@ export class LockScreenManager {
     _onDialogDestroy(dialog) {
         // The dialog is already destroying: drop references without disconnecting.
         this._authStyler.reset();
+        this._theme?.detach();
         if (this._dialog === dialog)
             this._clearDialogRefs();
     }

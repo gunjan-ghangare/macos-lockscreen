@@ -192,7 +192,7 @@ export function buildFrostedWallpaper(source, {
         fit,
         scrim,
     });
-    const blurred = brightenRgba(saturateRgba(boxBlurRgba(fitted.buffer, fitted.width, fitted.height), 1.25), 1.16);
+    const blurred = saturateRgba(boxBlurRgba(fitted.buffer, fitted.width, fitted.height), 1.2);
     return {
         buffer: blurred,
         width: fitted.width,
@@ -222,7 +222,7 @@ export function bakeFrostedCard({
     screenHeight,
     rect,
     radius = 26,
-    tint = {r: 255, g: 255, b: 255, a: 0.17},
+    tint = {r: 12, g: 18, b: 16, a: 0.22},
 } = {}) {
     const cardW = Math.max(1, Math.round(rect?.width || 1));
     const cardH = Math.max(1, Math.round(rect?.height || 1));
@@ -287,6 +287,25 @@ export function saturateRgba(buffer, amount = 1.2) {
         out[i + 3] = src[i + 3];
     }
     return out;
+}
+
+export function pixelVariance(buffer, stride, width, height) {
+    if (!buffer?.length || width <= 0 || height <= 0)
+        return 0;
+    const rowStride = stride || width * 4;
+    let min = 255 * 3;
+    let max = 0;
+    const stepX = Math.max(1, Math.floor(width / 24));
+    const stepY = Math.max(1, Math.floor(height / 16));
+    for (let y = 0; y < height; y += stepY) {
+        for (let x = 0; x < width; x += stepX) {
+            const index = y * rowStride + x * 4;
+            const value = (buffer[index] ?? 0) + (buffer[index + 1] ?? 0) + (buffer[index + 2] ?? 0);
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+        }
+    }
+    return Math.max(0, max - min);
 }
 
 export function frostBlurChangesSharpPixels(before, after) {

@@ -36,11 +36,20 @@ const FROST_CLASSES = [
     'macos-lockscreen-frost-strong',
 ];
 
-function actorRect(actor) {
-    if (!actor?.visible)
-        return null;
-
+function actorAlive(actor) {
+    if (!actor)
+        return false;
     try {
+        return actor.get_stage?.() !== undefined || actor.visible !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+function actorRect(actor) {
+    try {
+        if (!actorAlive(actor) || !actor.visible)
+            return null;
         const width = actor.width || actor.get_width?.() || 0;
         const height = actor.height || actor.get_height?.() || 0;
         if (width <= 0 || height <= 0)
@@ -57,15 +66,19 @@ function actorRect(actor) {
 }
 
 function setStyleClasses(actor, theme) {
-    if (!actor)
+    if (!actorAlive(actor))
         return;
 
-    const names = themeClassNames(theme);
-    for (const name of [...INK_CLASSES, ...FROST_CLASSES])
-        actor.remove_style_class_name(name);
-    actor.add_style_class_name(names.ink);
-    actor.add_style_class_name(names.frost);
-    actor.add_style_class_name(names.strength);
+    try {
+        const names = themeClassNames(theme);
+        for (const name of [...INK_CLASSES, ...FROST_CLASSES])
+            actor.remove_style_class_name(name);
+        actor.add_style_class_name(names.ink);
+        actor.add_style_class_name(names.frost);
+        actor.add_style_class_name(names.strength);
+    } catch {
+        // Actor may already be disposed.
+    }
 }
 
 export class AdaptiveThemeController {
@@ -124,7 +137,11 @@ export class AdaptiveThemeController {
 
         this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._idleId = 0;
-            this.apply();
+            try {
+                this.apply();
+            } catch (e) {
+                logError(e, 'macOS Lock Screen: adaptive theme update failed');
+            }
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -132,12 +149,24 @@ export class AdaptiveThemeController {
     apply() {
         const dialog = this._dialog;
         const actors = this._actors;
-        if (!dialog?._macosLockScreen || !actors)
+        if (!actorAlive(dialog) || !dialog?._macosLockScreen || !actors)
             return;
 
         const adaptive = this._adaptiveEnabled();
-        const screenWidth = Math.max(1, dialog.width || global.screen_width || 1);
-        const screenHeight = Math.max(1, dialog.height || global.screen_height || 1);
+        let screenWidth = 0;
+        let screenHeight = 0;
+        try {
+            screenWidth = Math.round(dialog.width || 0);
+            screenHeight = Math.round(dialog.height || 0);
+        } catch {
+            return;
+        }
+        if (screenWidth < 320 || screenHeight < 240) {
+            screenWidth = Math.max(screenWidth, Math.round(global.screen_width || 0));
+            screenHeight = Math.max(screenHeight, Math.round(global.screen_height || 0));
+        }
+        if (screenWidth < 320 || screenHeight < 240)
+            return;
         const rects = {
             clock: actorRect(actors.clock),
             weather: actorRect(actors.weather),
@@ -214,11 +243,15 @@ export class AdaptiveThemeController {
     }
 
     _applyClock(clock, theme) {
-        if (!clock)
+        if (!actorAlive(clock))
             return;
-        setStyleClasses(clock, theme);
-        clock.applyContrast?.(theme);
-        clock.style = '';
+        try {
+            setStyleClasses(clock, theme);
+            clock.applyContrast?.(theme);
+            clock.style = '';
+        } catch {
+            // Clock may already be disposed.
+        }
     }
 
     _cardImage(name, rect, theme, radius) {
@@ -226,52 +259,72 @@ export class AdaptiveThemeController {
     }
 
     _applyWeather(weather, theme, rect) {
-        if (!weather)
+        if (!actorAlive(weather))
             return;
-        setStyleClasses(weather, theme);
-        weather.style = widgetSurfaceStyle(theme, {
-            radius: GLASS_RADIUS,
-            padding: '14px 16px',
-            imageUri: this._cardImage('weather', rect, theme, GLASS_RADIUS),
-        });
-        weather.applyContrast?.(theme);
+        try {
+            setStyleClasses(weather, theme);
+            weather.style = widgetSurfaceStyle(theme, {
+                radius: GLASS_RADIUS,
+                padding: '14px 16px',
+                imageUri: this._cardImage('weather', rect, theme, GLASS_RADIUS),
+            });
+            weather.applyContrast?.(theme);
+        } catch {
+            // Weather widget may already be disposed.
+        }
     }
 
     _applyCard(card, theme, radius, rect, name) {
-        if (!card)
+        if (!actorAlive(card))
             return;
-        setStyleClasses(card, theme);
-        card.style = widgetSurfaceStyle(theme, {
-            radius,
-            imageUri: this._cardImage(name, rect, theme, radius),
-        });
-        card.applyContrast?.(theme);
+        try {
+            setStyleClasses(card, theme);
+            card.style = widgetSurfaceStyle(theme, {
+                radius,
+                imageUri: this._cardImage(name, rect, theme, radius),
+            });
+            card.applyContrast?.(theme);
+        } catch {
+            // Card may already be disposed.
+        }
     }
 
     _applyNowPlaying(card, theme, rect) {
-        if (!card)
+        if (!actorAlive(card))
             return;
-        setStyleClasses(card, theme);
-        card.style = widgetSurfaceStyle(theme, {
-            radius: GLASS_RADIUS,
-            padding: '14px',
-            imageUri: this._cardImage('now-playing', rect, theme, GLASS_RADIUS),
-        });
-        card.applyContrast?.(theme);
+        try {
+            setStyleClasses(card, theme);
+            card.style = widgetSurfaceStyle(theme, {
+                radius: GLASS_RADIUS,
+                padding: '14px',
+                imageUri: this._cardImage('now-playing', rect, theme, GLASS_RADIUS),
+            });
+            card.applyContrast?.(theme);
+        } catch {
+            // Now Playing may already be disposed.
+        }
     }
 
     _applyUser(actors, theme) {
-        if (actors.userBlock) {
-            setStyleClasses(actors.userBlock, theme);
-            actors.userBlock.applyContrast?.(theme);
-            actors.userBlock.style = '';
+        if (actorAlive(actors.userBlock)) {
+            try {
+                setStyleClasses(actors.userBlock, theme);
+                actors.userBlock.applyContrast?.(theme);
+                actors.userBlock.style = '';
+            } catch {
+                // User block may already be disposed.
+            }
         }
 
         for (const hint of [actors.idleHint, actors.escHint]) {
-            if (!hint)
+            if (!actorAlive(hint))
                 continue;
-            setStyleClasses(hint, theme);
-            hint.style = `color: ${inkColorCss(theme, 'muted')}; text-shadow: ${textShadowCss(theme)};`;
+            try {
+                setStyleClasses(hint, theme);
+                hint.style = `color: ${inkColorCss(theme, 'muted')}; text-shadow: ${textShadowCss(theme)};`;
+            } catch {
+                // Hint may already be disposed.
+            }
         }
     }
 
@@ -284,26 +337,36 @@ export class AdaptiveThemeController {
     }
 
     _applyPassword(dialog, theme) {
-        const prompt = dialog?._authPrompt;
-        const entryArea = prompt?._entryArea;
-        if (!entryArea)
+        let prompt = null;
+        let entryArea = null;
+        try {
+            prompt = dialog?._authPrompt;
+            entryArea = prompt?._entryArea;
+        } catch {
+            return;
+        }
+        if (!actorAlive(entryArea))
             return;
 
-        setStyleClasses(entryArea, theme);
-        const pill = dialog?._macosLockScreen?.pillBox ?? null;
-        entryArea.style = [
-            widgetSurfaceStyle(theme, {
-                radius: 999,
-                imageUri: this._cardImage('password', pill, theme, 18),
-            }),
-            'padding: 4px 5px 4px 16px',
-            'width: 220px',
-            'min-height: 34px',
-        ].join('; ');
+        try {
+            setStyleClasses(entryArea, theme);
+            const pill = dialog?._macosLockScreen?.pillBox ?? null;
+            entryArea.style = [
+                widgetSurfaceStyle(theme, {
+                    radius: 999,
+                    imageUri: this._cardImage('password', pill, theme, 18),
+                }),
+                'padding: 4px 5px 4px 16px',
+                'width: 220px',
+                'min-height: 34px',
+            ].join('; ');
 
-        const entry = prompt._passwordEntry ?? prompt._entry;
-        if (entry)
-            entry.style = `color: ${inkColorCss(theme, 'primary')}; caret-color: ${inkColorCss(theme, 'primary')};`;
+            const entry = prompt._passwordEntry ?? prompt._entry;
+            if (actorAlive(entry))
+                entry.style = `color: ${inkColorCss(theme, 'primary')}; caret-color: ${inkColorCss(theme, 'primary')};`;
+        } catch {
+            // Password actors may already be disposed.
+        }
     }
 
     _clearIdle() {
