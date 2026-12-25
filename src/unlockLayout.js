@@ -10,6 +10,7 @@
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     AUTH_GAP,
@@ -24,7 +25,16 @@ import {
     clampWidgetOffset,
     normalizeWidgetPosition,
     placeLockWidgets,
+    resolveLockScreenSize,
 } from './widgetLayout.js';
+
+function primaryMonitorSize() {
+    const monitor = Main.layoutManager?.primaryMonitor;
+    return {
+        width: Math.round(monitor?.width || 0),
+        height: Math.round(monitor?.height || 0),
+    };
+}
 
 export const MacOSStackLayout = GObject.registerClass(
 class MacOSStackLayout extends Clutter.LayoutManager {
@@ -94,7 +104,14 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
     }
 
     vfunc_allocate(container, box) {
-        const [screenWidth, screenHeight] = box.get_size();
+        const [boxWidth, boxHeight] = box.get_size();
+        const monitor = primaryMonitorSize();
+        const {width: screenWidth, height: screenHeight} = resolveLockScreenSize({
+            boxWidth,
+            boxHeight,
+            monitorWidth: monitor.width,
+            monitorHeight: monitor.height,
+        });
         const actorBox = new Clutter.ActorBox();
 
         this._clockBlock?.applyScale?.(screenHeight);

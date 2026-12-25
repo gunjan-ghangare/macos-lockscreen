@@ -5,6 +5,7 @@
  */
 
 import GLib from 'gi://GLib';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     fallbackContrastTheme,
@@ -19,6 +20,7 @@ import {
     GLASS_RADIUS,
 } from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
+import {resolveLockScreenSize} from './widgetLayout.js';
 import {GlassBackdrop} from './glassBackdrop.js';
 import {
     loadFrostedWallpaper,
@@ -88,6 +90,7 @@ export class AdaptiveThemeController {
         this._dialog = null;
         this._actors = null;
         this._idleId = 0;
+        this._applying = false;
         this._fingerprint = '';
         this._watchers = [];
         this._panelInk = 'rgba(255, 255, 255, 0.96)';
@@ -147,24 +150,43 @@ export class AdaptiveThemeController {
     }
 
     apply() {
+        if (this._applying)
+            return;
+
         const dialog = this._dialog;
         const actors = this._actors;
         if (!actorAlive(dialog) || !dialog?._macosLockScreen || !actors)
             return;
 
-        const adaptive = this._adaptiveEnabled();
-        let screenWidth = 0;
-        let screenHeight = 0;
+        this._applying = true;
         try {
-            screenWidth = Math.round(dialog.width || 0);
-            screenHeight = Math.round(dialog.height || 0);
+            this._applyNow(dialog, actors);
+        } finally {
+            this._applying = false;
+        }
+    }
+
+    _applyNow(dialog, actors) {
+
+        const adaptive = this._adaptiveEnabled();
+        let boxWidth = 0;
+        let boxHeight = 0;
+        try {
+            const mainBox = dialog._macosLockScreen?.mainBox;
+            boxWidth = Math.round(mainBox?.width || dialog.width || 0);
+            boxHeight = Math.round(mainBox?.height || dialog.height || 0);
         } catch {
             return;
         }
-        if (screenWidth < 320 || screenHeight < 240) {
-            screenWidth = Math.max(screenWidth, Math.round(global.screen_width || 0));
-            screenHeight = Math.max(screenHeight, Math.round(global.screen_height || 0));
-        }
+        const monitor = Main.layoutManager?.primaryMonitor;
+        const screen = resolveLockScreenSize({
+            boxWidth,
+            boxHeight,
+            monitorWidth: monitor?.width,
+            monitorHeight: monitor?.height,
+        });
+        const screenWidth = screen.width;
+        const screenHeight = screen.height;
         if (screenWidth < 320 || screenHeight < 240)
             return;
         const rects = {
@@ -281,6 +303,7 @@ export class AdaptiveThemeController {
             setStyleClasses(card, theme);
             card.style = widgetSurfaceStyle(theme, {
                 radius,
+                padding: '14px 16px',
                 imageUri: this._cardImage(name, rect, theme, radius),
             });
             card.applyContrast?.(theme);

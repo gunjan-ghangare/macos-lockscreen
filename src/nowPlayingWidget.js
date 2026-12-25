@@ -395,7 +395,8 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._titleLabel.text = labels.title;
         this._artistLabel.text = labels.artist;
         this._albumLabel.text = labels.album;
-        this._albumLabel.visible = Boolean(labels.album);
+        this._albumLabel.visible = true;
+        this._albumLabel.opacity = labels.album ? 255 : 0;
         this._playButton.child.icon_name = playbackIconName(labels.status);
         this._syncControlState(labels, players);
         this._updateProgress(labels.position, labels.length);
@@ -667,6 +668,9 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
     }
 
     _discoverPlayers() {
+        if (this._discoverPlayersSync())
+            return;
+
         try {
             Gio.DBus.session.call(
                 'org.freedesktop.DBus',
@@ -698,6 +702,56 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         }
     }
 
+    _discoverPlayersSync() {
+        try {
+            const result = Gio.DBus.session.call_sync(
+                'org.freedesktop.DBus',
+                '/org/freedesktop/DBus',
+                'org.freedesktop.DBus',
+                'ListNames',
+                null,
+                null,
+                Gio.DBusCallFlags.NONE,
+                200,
+                this._cancellable
+            );
+            const [names] = result.deep_unpack();
+            let added = 0;
+            for (const name of names) {
+                if (!isMprisBusName(name) || added >= 4)
+                    continue;
+                if (this._addPlayerSync(name))
+                    added += 1;
+            }
+            this.syncSettings();
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    _addPlayerSync(busName) {
+        if (this._destroyed || this._players.has(busName))
+            return false;
+
+        try {
+            const proxy = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SESSION,
+                Gio.DBusProxyFlags.NONE,
+                null,
+                busName,
+                PLAYER_PATH,
+                PLAYER_IFACE,
+                this._cancellable
+            );
+            this._attachPlayer(busName, proxy);
+            return true;
+        } catch {
+            this._addPlayer(busName);
+            return false;
+        }
+    }
+
     _addPlayer(busName) {
         if (this._destroyed || this._players.has(busName))
             return;
@@ -715,36 +769,43 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
                     return;
                 try {
                     const proxy = Gio.DBusProxy.new_for_bus_finish(result);
-                    const record = {
-                        busName,
-                        proxy,
-                        identity: busName.slice('org.mpris.MediaPlayer2.'.length),
-                        playbackStatus: 'Stopped',
-                        position: 0,
-                        metadata: {},
-                        canControl: true,
-                        canSeek: false,
-                        canGoNext: true,
-                        canGoPrevious: true,
-                        canShuffle: false,
-                        shuffle: false,
-                        canLoop: false,
-                        loopStatus: 'None',
-                        propsId: 0,
-                        refreshIds: [],
-                    };
-                    record.propsId = proxy.connect('g-properties-changed', () => {
-                        this._syncPlayer(record);
-                    });
-                    this._players.set(busName, record);
-                    this._syncPlayer(record);
-                    this._scheduleArtRefresh(record);
+                    this._attachPlayer(busName, proxy);
                 } catch (e) {
                     if (!this._destroyed)
                         logError(e, `macOS Lock Screen: failed to watch ${busName}`);
                 }
             }
         );
+    }
+
+    _attachPlayer(busName, proxy) {
+        if (this._destroyed || !proxy || this._players.has(busName))
+            return;
+
+        const record = {
+            busName,
+            proxy,
+            identity: busName.slice('org.mpris.MediaPlayer2.'.length),
+            playbackStatus: 'Stopped',
+            position: 0,
+            metadata: {},
+            canControl: true,
+            canSeek: false,
+            canGoNext: true,
+            canGoPrevious: true,
+            canShuffle: false,
+            shuffle: false,
+            canLoop: false,
+            loopStatus: 'None',
+            propsId: 0,
+            refreshIds: [],
+        };
+        record.propsId = proxy.connect('g-properties-changed', () => {
+            this._syncPlayer(record);
+        });
+        this._players.set(busName, record);
+        this._syncPlayer(record);
+        this._scheduleArtRefresh(record);
     }
 
     _syncPlayer(record) {

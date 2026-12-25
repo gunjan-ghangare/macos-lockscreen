@@ -113,9 +113,6 @@ class MacOSUserBlock extends St.BoxLayout {
             this
         );
 
-        const themeContext = St.ThemeContext.get_for_stage(global.stage);
-        themeContext.connectObject('notify::scale-factor', () => this._syncAvatarSize(), this);
-
         this.connectObject('destroy', () => this._onDestroy(), this);
 
         this._syncUser();
@@ -168,12 +165,11 @@ class MacOSUserBlock extends St.BoxLayout {
     }
 
     _syncAvatarSize() {
-        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
-        const size = AVATAR_SIZE * scaleFactor;
-        const badge = BADGE_SIZE * scaleFactor;
-        this._avatarBin.set_size(size, size);
-        this._avatar.set_size(size, size);
-        this._badge.set_size(badge, badge);
+        // Actor sizes are logical pixels. Multiplying by the UI scale factor
+        // made the avatar grow after the first frame on fractional scaling.
+        this._avatarBin.set_size(AVATAR_SIZE, AVATAR_SIZE);
+        this._avatar.set_size(AVATAR_SIZE, AVATAR_SIZE);
+        this._badge.set_size(BADGE_SIZE, BADGE_SIZE);
     }
 
     _syncUser() {
