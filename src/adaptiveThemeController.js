@@ -36,19 +36,18 @@ const FROST_CLASSES = [
     'macos-lockscreen-frost-strong',
 ];
 
-function actorRect(actor, originX = 0, originY = 0) {
+function actorRect(actor) {
     if (!actor?.visible)
         return null;
 
     try {
-        const [x, y] = actor.get_transformed_position?.() ?? [actor.x, actor.y];
         const width = actor.width || actor.get_width?.() || 0;
         const height = actor.height || actor.get_height?.() || 0;
         if (width <= 0 || height <= 0)
             return null;
         return {
-            x: Math.round((x || 0) - originX),
-            y: Math.round((y || 0) - originY),
+            x: Math.round(actor.x || 0),
+            y: Math.round(actor.y || 0),
             width: Math.round(width),
             height: Math.round(height),
         };
@@ -103,8 +102,6 @@ export class AdaptiveThemeController {
         this._actors = actors;
         this._fingerprint = '';
         this._glass.attach(dialog?._macosLockScreen?.mainBox ?? null);
-        if (dialog?._macosLockScreen)
-            dialog._macosLockScreen.glass = this._glass.actors;
         this.scheduleApply();
     }
 
@@ -141,16 +138,13 @@ export class AdaptiveThemeController {
         const adaptive = this._adaptiveEnabled();
         const screenWidth = Math.max(1, dialog.width || global.screen_width || 1);
         const screenHeight = Math.max(1, dialog.height || global.screen_height || 1);
-        const originX = dialog.x || 0;
-        const originY = dialog.y || 0;
-
         const rects = {
-            clock: actorRect(actors.clock, originX, originY),
-            weather: actorRect(actors.weather, originX, originY),
-            system: actorRect(actors.system, originX, originY),
-            nowPlaying: actorRect(actors.nowPlaying, originX, originY),
-            user: actorRect(actors.userBlock, originX, originY),
-            hint: actorRect(actors.idleHint?.visible ? actors.idleHint : actors.escHint, originX, originY),
+            clock: actorRect(actors.clock),
+            weather: actorRect(actors.weather),
+            system: actorRect(actors.system),
+            nowPlaying: actorRect(actors.nowPlaying),
+            user: actorRect(actors.userBlock),
+            hint: actorRect(actors.idleHint?.visible ? actors.idleHint : actors.escHint),
             panel: {x: Math.round(screenWidth * 0.72), y: 0, width: Math.round(screenWidth * 0.28), height: 36},
         };
 
@@ -192,37 +186,23 @@ export class AdaptiveThemeController {
             return chooseContrastTheme(sampleRegion(sample.grid, imageRect), {surface});
         };
 
+        try {
+            const frost = loadFrostedWallpaper(this._settings, screenWidth, screenHeight);
+            this._glass.setFrost(frost?.frost ?? null, screenWidth, screenHeight);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: frosted wallpaper update failed');
+        }
+
         this._applyClock(actors.clock, themeFor(rects.clock, false));
-        this._applyWeather(actors.weather, themeFor(rects.weather, true));
-        this._applyCard(actors.system, themeFor(rects.system, true), GLASS_RADIUS);
-        this._applyNowPlaying(actors.nowPlaying, themeFor(rects.nowPlaying, true));
+        this._applyWeather(actors.weather, themeFor(rects.weather, true), rects.weather);
+        this._applyCard(actors.system, themeFor(rects.system, true), GLASS_RADIUS, rects.system, 'system');
+        this._applyNowPlaying(actors.nowPlaying, themeFor(rects.nowPlaying, true), rects.nowPlaying);
         this._applyUser(actors, themeFor(rects.user ?? rects.hint, false));
         this._panelTheme = themeFor(rects.panel, false);
         this._panelInk = inkColorCss(this._panelTheme, 'primary');
         this._onApplied?.(this._panelTheme);
         const passwordTheme = themeFor(rects.hint ?? rects.user, true);
         this._applyPassword(dialog, passwordTheme);
-        this._syncGlass(dialog, rects, screenWidth, screenHeight);
-    }
-
-    _syncGlass(dialog, rects, screenWidth, screenHeight) {
-        try {
-            const path = loadFrostedWallpaper(this._settings, screenWidth, screenHeight);
-            this._glass.setImage(path, screenWidth, screenHeight);
-        } catch (e) {
-            logError(e, 'macOS Lock Screen: frosted wallpaper update failed');
-        }
-
-        const pill = dialog?._macosLockScreen?.pillBox ?? null;
-        const passwordVisible = Boolean(dialog?._promptBox?.visible) ||
-            (dialog?._adjustment?.value ?? 0) > 0.05;
-        this._glass.sync({
-            weather: rects.weather,
-            system: rects.system,
-            nowPlaying: rects.nowPlaying,
-            password: pill,
-            passwordVisible,
-        });
     }
 
     _adaptiveEnabled() {
@@ -241,27 +221,42 @@ export class AdaptiveThemeController {
         clock.style = '';
     }
 
-    _applyWeather(weather, theme) {
+    _cardImage(name, rect, theme, radius) {
+        return this._glass.cardImageUri(name, rect, theme, radius);
+    }
+
+    _applyWeather(weather, theme, rect) {
         if (!weather)
             return;
         setStyleClasses(weather, theme);
-        weather.style = widgetSurfaceStyle(theme, {radius: GLASS_RADIUS, padding: '14px 16px'});
+        weather.style = widgetSurfaceStyle(theme, {
+            radius: GLASS_RADIUS,
+            padding: '14px 16px',
+            imageUri: this._cardImage('weather', rect, theme, GLASS_RADIUS),
+        });
         weather.applyContrast?.(theme);
     }
 
-    _applyCard(card, theme, radius) {
+    _applyCard(card, theme, radius, rect, name) {
         if (!card)
             return;
         setStyleClasses(card, theme);
-        card.style = widgetSurfaceStyle(theme, {radius});
+        card.style = widgetSurfaceStyle(theme, {
+            radius,
+            imageUri: this._cardImage(name, rect, theme, radius),
+        });
         card.applyContrast?.(theme);
     }
 
-    _applyNowPlaying(card, theme) {
+    _applyNowPlaying(card, theme, rect) {
         if (!card)
             return;
         setStyleClasses(card, theme);
-        card.style = widgetSurfaceStyle(theme, {radius: GLASS_RADIUS, padding: '14px'});
+        card.style = widgetSurfaceStyle(theme, {
+            radius: GLASS_RADIUS,
+            padding: '14px',
+            imageUri: this._cardImage('now-playing', rect, theme, GLASS_RADIUS),
+        });
         card.applyContrast?.(theme);
     }
 
@@ -295,8 +290,12 @@ export class AdaptiveThemeController {
             return;
 
         setStyleClasses(entryArea, theme);
+        const pill = dialog?._macosLockScreen?.pillBox ?? null;
         entryArea.style = [
-            widgetSurfaceStyle(theme, {radius: 999}),
+            widgetSurfaceStyle(theme, {
+                radius: 999,
+                imageUri: this._cardImage('password', pill, theme, 18),
+            }),
             'padding: 4px 5px 4px 16px',
             'width: 220px',
             'min-height: 34px',

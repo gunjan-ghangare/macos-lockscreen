@@ -20,6 +20,7 @@ import {
     solidColorGrid,
 } from './adaptiveTheme.js';
 import {buildFrostedWallpaper} from './wallpaperBlur.js';
+import {encodePngRgba} from './pngEncoder.js';
 import {readWallpaperConfig} from './wallpaperRenderer.js';
 
 const DESKTOP_BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
@@ -35,6 +36,7 @@ let cache = {
 let frostCache = {
     key: '',
     path: '',
+    frost: null,
 };
 
 function fileMtime(path) {
@@ -165,27 +167,32 @@ function frostCachePath(source, screenWidth, screenHeight) {
 
 function saveRgbaPng(path, pixels) {
     GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
-    const bytes = GLib.Bytes.new(pixels.buffer);
-    let texture = null;
     try {
-        texture = new Gdk.MemoryTexture(
-            pixels.width,
-            pixels.height,
-            Gdk.MemoryFormat.R8G8B8A8,
-            bytes,
-            pixels.stride
-        );
+        const bytes = GLib.Bytes.new(pixels.buffer);
+        let texture = null;
+        try {
+            texture = new Gdk.MemoryTexture(
+                pixels.width,
+                pixels.height,
+                Gdk.MemoryFormat.R8G8B8A8,
+                bytes,
+                pixels.stride
+            );
+        } catch {
+            texture = Gdk.MemoryTexture.new(
+                pixels.width,
+                pixels.height,
+                Gdk.MemoryFormat.R8G8B8A8,
+                bytes,
+                pixels.stride
+            );
+        }
+        texture.save_to_png(path);
+        return path;
     } catch {
-        texture = Gdk.MemoryTexture.new(
-            pixels.width,
-            pixels.height,
-            Gdk.MemoryFormat.R8G8B8A8,
-            bytes,
-            pixels.stride
-        );
+        GLib.file_set_contents(path, encodePngRgba(pixels.width, pixels.height, pixels.buffer));
+        return path;
     }
-    texture.save_to_png(path);
-    return path;
 }
 
 export function resolveWallpaperSampleSource(settings) {
@@ -246,8 +253,8 @@ export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
     const width = Math.max(1, Math.round(Number(screenWidth) || 1));
     const height = Math.max(1, Math.round(Number(screenHeight) || 1));
     const key = `${resolved.source}:${resolved.fit}:${width}x${height}`;
-    if (frostCache.key === key && frostCache.path && fileIsReadable(frostCache.path))
-        return frostCache.path;
+    if (frostCache.key === key && frostCache.frost)
+        return frostCache;
 
     try {
         let source = null;
@@ -279,17 +286,17 @@ export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
         });
         const path = frostCachePath(resolved.source, width, height);
         saveRgbaPng(path, frosted);
-        frostCache = {key, path};
-        return path;
+        frostCache = {key, path, frost: frosted};
+        return frostCache;
     } catch (e) {
         logError(e, 'macOS Lock Screen: failed to build the frosted wallpaper');
-        return '';
+        return {key: '', path: '', frost: null};
     }
 }
 
 export function invalidateWallpaperSampleCache() {
     cache = {key: '', grid: null, fit: 'cover', source: ''};
-    frostCache = {key: '', path: ''};
+    frostCache = {key: '', path: '', frost: null};
 }
 
 export function watchDesktopBackground(owner, callback) {

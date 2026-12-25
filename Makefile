@@ -88,7 +88,7 @@ need=["metadata.json","extension.js","prefs.js","stylesheet.css", \
 "src/systemSettings.js","src/clockSettings.js", \
 "src/adaptiveTheme.js","src/wallpaperSampler.js", \
 "src/adaptiveThemeController.js","src/wallpaperBlur.js", \
-"src/glassBackdrop.js"]; \
+"src/glassBackdrop.js","src/pngEncoder.js"]; \
 missing=[n for n in need if n not in names]; \
 assert not missing, missing; \
 print("zip contents: ok"); \

@@ -1,134 +1,96 @@
 /* macos-lockscreen@gunjan-ghangare
- * Screen-aligned frosted wallpaper plates behind Liquid Glass cards.
- * The blurred texture is generated once per wallpaper load; layout only
- * repositions the clipped plates.
+ * Bakes a one-shot frosted wallpaper crop into each Liquid Glass card.
+ * The blur is computed once per wallpaper load; layout only refreshes the
+ * card-sized crops when geometry changes.
  */
 
-import Clutter from 'gi://Clutter';
-import St from 'gi://St';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
-import {GLASS_RADIUS} from './adaptiveTheme.js';
+import {GLASS_RADIUS, cardBackgroundCss} from './adaptiveTheme.js';
+import {bakeFrostedCard} from './wallpaperBlur.js';
+import {encodePngRgba} from './pngEncoder.js';
 import {escapeCssUrl} from './wallpaperSettings.js';
 
-const BACKDROP_CLASS = 'macos-lockscreen-glass-backdrop';
-
-function destroyActor(actor) {
-    try {
-        actor?.destroy();
-    } catch {
-        // Actor may already be destroyed with the unlock dialog.
-    }
+function cachePath(name, rect) {
+    return GLib.build_filenamev([
+        GLib.get_user_cache_dir(),
+        'macos-lockscreen',
+        `card-${name}-${Math.round(rect.x)}-${Math.round(rect.y)}-${Math.round(rect.width)}x${Math.round(rect.height)}.png`,
+    ]);
 }
 
-function makeBackdrop(radius) {
-    return new St.Widget({
-        style_class: BACKDROP_CLASS,
-        reactive: false,
-        clip_to_allocation: true,
-        x_expand: false,
-        y_expand: false,
-        style: `border-radius: ${radius}px;`,
-    });
+function writePng(path, pixels) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
+    const png = encodePngRgba(pixels.width, pixels.height, pixels.buffer);
+    GLib.file_set_contents(path, png);
+    return path;
+}
+
+function parseTint(css) {
+    const match = String(css ?? '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?/);
+    if (!match)
+        return {r: 18, g: 22, b: 28, a: 0.55};
+    return {
+        r: Number(match[1]),
+        g: Number(match[2]),
+        b: Number(match[3]),
+        a: Math.max(0.50, Number(match[4] ?? 0.55)),
+    };
 }
 
 export class GlassBackdrop {
     constructor() {
-        this._mainBox = null;
-        this._actors = {};
-        this._imageUri = '';
+        this._frost = null;
         this._screenWidth = 0;
         this._screenHeight = 0;
+        this._uris = {};
     }
 
     get actors() {
-        return this._actors;
+        return {};
     }
 
-    attach(mainBox) {
-        this.detach();
-        this._mainBox = mainBox;
-        if (!mainBox)
-            return;
-
-        this._actors = {
-            weather: makeBackdrop(GLASS_RADIUS),
-            system: makeBackdrop(GLASS_RADIUS),
-            nowPlaying: makeBackdrop(GLASS_RADIUS),
-            password: makeBackdrop(999),
-        };
-
-        for (const actor of Object.values(this._actors)) {
-            try {
-                mainBox.insert_child_at_index(actor, 0);
-            } catch {
-                mainBox.add_child(actor);
-            }
-        }
+    attach(_mainBox) {
+        this._uris = {};
     }
 
     detach() {
-        for (const actor of Object.values(this._actors))
-            destroyActor(actor);
-        this._actors = {};
-        this._mainBox = null;
-        this._imageUri = '';
+        this._frost = null;
+        this._uris = {};
     }
 
-    setImage(path, screenWidth, screenHeight) {
+    setFrost(frost, screenWidth, screenHeight) {
+        this._frost = frost;
         this._screenWidth = Math.max(1, Math.round(screenWidth) || 1);
         this._screenHeight = Math.max(1, Math.round(screenHeight) || 1);
-        this._imageUri = path ? escapeCssUrl(path.startsWith('file:') ? path : `file://${path}`) : '';
-        this._paintAll();
+        this._uris = {};
     }
 
-    sync({weather, system, nowPlaying, password, passwordVisible = false} = {}) {
-        this._place('weather', weather, GLASS_RADIUS);
-        this._place('system', system, GLASS_RADIUS);
-        this._place('nowPlaying', nowPlaying, GLASS_RADIUS);
-        this._place('password', passwordVisible ? password : null, 999);
-    }
+    cardImageUri(name, rect, theme, radius = GLASS_RADIUS) {
+        if (!this._frost?.buffer || !rect || rect.width <= 0 || rect.height <= 0)
+            return '';
 
-    _place(name, rect, radius) {
-        const actor = this._actors[name];
-        if (!actor)
-            return;
+        const key = `${name}:${Math.round(rect.x)}:${Math.round(rect.y)}:${Math.round(rect.width)}x${Math.round(rect.height)}:${theme?.frost}:${theme?.strength}`;
+        if (this._uris[key])
+            return this._uris[key];
 
-        if (!rect || rect.width <= 0 || rect.height <= 0) {
-            actor.hide();
-            return;
+        try {
+            const baked = bakeFrostedCard({
+                frost: this._frost,
+                screenWidth: this._screenWidth,
+                screenHeight: this._screenHeight,
+                rect,
+                radius,
+                tint: parseTint(cardBackgroundCss(theme)),
+            });
+            const path = writePng(cachePath(name, rect), baked);
+            const uri = escapeCssUrl(Gio.File.new_for_path(path).get_uri());
+            this._uris[key] = uri;
+            return uri;
+        } catch (e) {
+            logError(e, `macOS Lock Screen: failed to bake frosted ${name} card`);
+            return '';
         }
-
-        actor.show();
-        actor.set_position(Math.round(rect.x), Math.round(rect.y));
-        actor.set_size(Math.round(rect.width), Math.round(rect.height));
-        this._paint(actor, rect, radius);
-    }
-
-    _paintAll() {
-        for (const actor of Object.values(this._actors)) {
-            if (!actor?.visible)
-                continue;
-            this._paint(actor, {
-                x: actor.x,
-                y: actor.y,
-                width: actor.width,
-                height: actor.height,
-            }, actor === this._actors.password ? 999 : GLASS_RADIUS);
-        }
-    }
-
-    _paint(actor, rect, radius) {
-        if (!this._imageUri) {
-            actor.style = `border-radius: ${radius}px; background-color: rgba(18, 22, 28, 0.42);`;
-            return;
-        }
-
-        actor.style = [
-            `border-radius: ${radius}px`,
-            `background-image: url("${this._imageUri}")`,
-            `background-size: ${this._screenWidth}px ${this._screenHeight}px`,
-            `background-position: ${-Math.round(rect.x)}px ${-Math.round(rect.y)}px`,
-            'background-repeat: no-repeat',
-        ].join('; ');
     }
 }
