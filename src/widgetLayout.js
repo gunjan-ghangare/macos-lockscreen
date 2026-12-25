@@ -340,6 +340,23 @@ function reclampOrigin(placed, shared) {
     };
 }
 
+export function resolveLockScreenSize({
+    boxWidth = 0,
+    boxHeight = 0,
+    monitorWidth = 0,
+    monitorHeight = 0,
+} = {}) {
+    const monitorW = Math.round(Number(monitorWidth) || 0);
+    const monitorH = Math.round(Number(monitorHeight) || 0);
+    if (monitorW >= 320 && monitorH >= 240)
+        return {width: monitorW, height: monitorH};
+
+    return {
+        width: Math.max(1, Math.round(Number(boxWidth) || 1)),
+        height: Math.max(1, Math.round(Number(boxHeight) || 1)),
+    };
+}
+
 export function estimateLaptopLayout(screenWidth, screenHeight, clockSize = 128) {
     const topOffset = Math.max(24, Math.round(screenHeight * 0.05));
     const fontSize = clockFontSizeForScreen(clockSize, screenHeight);

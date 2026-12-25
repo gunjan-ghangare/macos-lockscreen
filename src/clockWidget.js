@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     clockDateSizeForScreen,
@@ -53,7 +54,7 @@ class MacOSLockClock extends St.BoxLayout {
         this._destroyed = false;
         this._fontSize = DEFAULT_CLOCK_SIZE;
         this._dateSize = 18;
-        this._screenHeight = 1080;
+        this._screenHeight = Math.round(Main.layoutManager?.primaryMonitor?.height || 0) || 1080;
         this._fontWeight = CLOCK_WEIGHTS.sonoma;
         this._ink = 'light';
         this._timeColor = 'rgba(255, 255, 255, 0.96)';

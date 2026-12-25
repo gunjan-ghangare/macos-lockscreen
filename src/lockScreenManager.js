@@ -452,9 +452,18 @@ export class LockScreenManager {
             originalStackLayout,
             pillBox: null,
         };
+        this._theme.attach(dialog, {
+            clock,
+            userBlock,
+            idleHint,
+            escHint,
+            weather: widgets?.weather,
+            system: widgets?.system,
+            nowPlaying: widgets?.nowPlaying,
+        });
         mainBox.layout_manager = new MacOSUnlockLayout(
             dialog, clock, userBlock, idleHint, escHint, widgets, this._settings,
-            () => this._theme?.scheduleApply());
+            () => this._theme?.apply());
 
         try {
             if (dialog._stack)
@@ -491,15 +500,7 @@ export class LockScreenManager {
 
         this._applyPromptChrome(dialog, dialog._adjustment?.value ?? 0);
         this._userBlock.setPromptVisible(false);
-        this._theme.attach(dialog, {
-            clock,
-            userBlock,
-            idleHint,
-            escHint,
-            weather: widgets?.weather,
-            system: widgets?.system,
-            nowPlaying: widgets?.nowPlaying,
-        });
+        this._theme.apply();
     }
 
     _onDialogDestroy(dialog) {

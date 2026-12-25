@@ -63,6 +63,13 @@ test('Now Playing controls call MPRIS transport, seek, shuffle, and loop', () =>
     assert.match(source, /setMediaPointerHandler/);
 });
 
+test('avatar size stays in logical pixels on fractional scaling', () => {
+    const source = readFileSync(join(root, 'src/userBlock.js'), 'utf8');
+    assert.match(source, /set_size\(AVATAR_SIZE, AVATAR_SIZE\)/);
+    assert.doesNotMatch(source, /AVATAR_SIZE \* scaleFactor/);
+    assert.doesNotMatch(source, /BADGE_SIZE \* scaleFactor/);
+});
+
 test('adaptive theme samples wallpaper without forbidden blur or pixbuf APIs', () => {
     const sampler = readFileSync(join(root, 'src/wallpaperSampler.js'), 'utf8');
     const decoder = readFileSync(join(root, 'src/wallpaperDecode.js'), 'utf8');
