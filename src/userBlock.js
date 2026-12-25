@@ -140,7 +140,10 @@ class MacOSUserBlock extends St.BoxLayout {
     applyContrast(theme) {
         this._theme = theme ?? null;
         const nameColor = theme ? inkColorCss(theme, 'primary') : '#ffffff';
-        this._nameLabel.style = `color: ${nameColor};`;
+        const shadow = theme?.ink === 'dark'
+            ? '0 1px 2px rgba(255, 255, 255, 0.35)'
+            : '0 1px 2px rgba(0, 0, 0, 0.55)';
+        this._nameLabel.style = `color: ${nameColor}; text-shadow: ${shadow};`;
         this._monogram.style = `color: ${theme?.ink === 'dark' ? '#1c1c1e' : '#ffffff'};`;
     }
 

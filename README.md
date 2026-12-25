@@ -4,7 +4,7 @@ GNOME Shell 51 extension (`macos-lockscreen@gunjan-ghangare`) that restyles the 
 
 Homepage: [https://github.com/gunjan-ghangare/macos-lockscreen](https://github.com/gunjan-ghangare/macos-lockscreen)
 
-The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a Liquid Glass capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: static glass sheen and a modest shadow, with no live backdrop blur.
+The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a Liquid Glass capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: the wallpaper is frosted once per load, then each glass card shows that static blurred plate with no live backdrop blur.
 
 ## Features
 

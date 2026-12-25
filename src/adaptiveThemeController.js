@@ -12,14 +12,16 @@ import {
     mapScreenRectToImage,
     regionFingerprint,
     sampleRegion,
-    scrimBackgroundCss,
     chooseContrastTheme,
     themeClassNames,
     widgetSurfaceStyle,
+    textShadowCss,
     GLASS_RADIUS,
 } from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
+import {GlassBackdrop} from './glassBackdrop.js';
 import {
+    loadFrostedWallpaper,
     loadWallpaperGrid,
     unwatchDesktopBackground,
     watchDesktopBackground,
@@ -78,6 +80,7 @@ export class AdaptiveThemeController {
         this._watchers = [];
         this._panelInk = 'rgba(255, 255, 255, 0.96)';
         this._panelTheme = fallbackContrastTheme({surface: false});
+        this._glass = new GlassBackdrop();
         this._onBackgroundChanged = () => this.refresh();
     }
 
@@ -92,17 +95,22 @@ export class AdaptiveThemeController {
         this._dialog = null;
         this._actors = null;
         this._fingerprint = '';
+        this._glass.detach();
     }
 
     attach(dialog, actors) {
         this._dialog = dialog;
         this._actors = actors;
         this._fingerprint = '';
+        this._glass.attach(dialog?._macosLockScreen?.mainBox ?? null);
+        if (dialog?._macosLockScreen)
+            dialog._macosLockScreen.glass = this._glass.actors;
         this.scheduleApply();
     }
 
     detach() {
         this._clearIdle();
+        this._glass.detach();
         this._dialog = null;
         this._actors = null;
         this._fingerprint = '';
@@ -155,11 +163,14 @@ export class AdaptiveThemeController {
             }
         }
 
+        const passwordVisible = Boolean(dialog?._promptBox?.visible) ||
+            (dialog?._adjustment?.value ?? 0) > 0.05;
         const fingerprint = [
             adaptive ? 'on' : 'off',
             sample.source,
             screenWidth,
             screenHeight,
+            passwordVisible ? 'prompt' : 'idle',
             regionFingerprint(rects),
         ].join('#');
         if (fingerprint === this._fingerprint)
@@ -189,7 +200,29 @@ export class AdaptiveThemeController {
         this._panelTheme = themeFor(rects.panel, false);
         this._panelInk = inkColorCss(this._panelTheme, 'primary');
         this._onApplied?.(this._panelTheme);
-        this._applyPassword(dialog, themeFor(rects.hint ?? rects.user, true));
+        const passwordTheme = themeFor(rects.hint ?? rects.user, true);
+        this._applyPassword(dialog, passwordTheme);
+        this._syncGlass(dialog, rects, screenWidth, screenHeight);
+    }
+
+    _syncGlass(dialog, rects, screenWidth, screenHeight) {
+        try {
+            const path = loadFrostedWallpaper(this._settings, screenWidth, screenHeight);
+            this._glass.setImage(path, screenWidth, screenHeight);
+        } catch (e) {
+            logError(e, 'macOS Lock Screen: frosted wallpaper update failed');
+        }
+
+        const pill = dialog?._macosLockScreen?.pillBox ?? null;
+        const passwordVisible = Boolean(dialog?._promptBox?.visible) ||
+            (dialog?._adjustment?.value ?? 0) > 0.05;
+        this._glass.sync({
+            weather: rects.weather,
+            system: rects.system,
+            nowPlaying: rects.nowPlaying,
+            password: pill,
+            passwordVisible,
+        });
     }
 
     _adaptiveEnabled() {
@@ -205,10 +238,7 @@ export class AdaptiveThemeController {
             return;
         setStyleClasses(clock, theme);
         clock.applyContrast?.(theme);
-        const scrim = scrimBackgroundCss(theme);
-        clock.style = scrim === 'transparent'
-            ? ''
-            : widgetSurfaceStyle(theme, {radius: 28, padding: '10px 20px'});
+        clock.style = '';
     }
 
     _applyWeather(weather, theme) {
@@ -239,17 +269,14 @@ export class AdaptiveThemeController {
         if (actors.userBlock) {
             setStyleClasses(actors.userBlock, theme);
             actors.userBlock.applyContrast?.(theme);
-            actors.userBlock.style = widgetSurfaceStyle(theme, {
-                radius: GLASS_RADIUS,
-                padding: '10px 16px 12px 16px',
-            });
+            actors.userBlock.style = '';
         }
 
         for (const hint of [actors.idleHint, actors.escHint]) {
             if (!hint)
                 continue;
             setStyleClasses(hint, theme);
-            hint.style = `color: ${inkColorCss(theme, 'muted')};`;
+            hint.style = `color: ${inkColorCss(theme, 'muted')}; text-shadow: ${textShadowCss(theme)};`;
         }
     }
 
