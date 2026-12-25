@@ -11,7 +11,7 @@ import {
     clockFontSizeForScreen,
     normalizeClockSize,
 } from '../src/clockSettings.js';
-import {estimateLaptopLayout, placeLockWidgets} from '../src/widgetLayout.js';
+import {estimateLaptopLayout, placeLockWidgets, resolveLockScreenSize} from '../src/widgetLayout.js';
 
 test('defaults the clock larger than the previous 108px size and clamps prefs', () => {
     assert.equal(DEFAULT_CLOCK_SIZE, 128);
@@ -63,4 +63,20 @@ test('keeps the larger default clock clear of the center widgets', () => {
         assert.equal(placed.system.overlapsClock, false);
         assert.equal(placed.nowPlaying.overlapsClock, false);
     }
+});
+
+test('lock screen layout prefers the logical monitor size over a transient allocation', () => {
+    assert.deepEqual(
+        resolveLockScreenSize({
+            boxWidth: 1920,
+            boxHeight: 1080,
+            monitorWidth: 1536,
+            monitorHeight: 864,
+        }),
+        {width: 1536, height: 864}
+    );
+    assert.deepEqual(
+        resolveLockScreenSize({boxWidth: 1536, boxHeight: 864}),
+        {width: 1536, height: 864}
+    );
 });

@@ -197,12 +197,79 @@ export function isUsableNowPlayingPlayer(player) {
     return Boolean(title) && !isRawMprisInstanceName(title);
 }
 
-export function pickActivePlayer(players = []) {
-    const usable = (Array.isArray(players) ? players : []).filter(isUsableNowPlayingPlayer);
+export function listUsablePlayers(players = []) {
+    return (Array.isArray(players) ? players : []).filter(isUsableNowPlayingPlayer);
+}
+
+export function pickActivePlayer(players = [], preferredBusName = '') {
+    const usable = listUsablePlayers(players);
+    const preferred = String(preferredBusName ?? '').trim();
+    if (preferred) {
+        const match = usable.find(player => player.busName === preferred);
+        if (match)
+            return match;
+    }
+
     const playing = usable.find(player => normalizePlaybackStatus(player.playbackStatus) === 'Playing');
     if (playing)
         return playing;
     return usable.find(player => normalizePlaybackStatus(player.playbackStatus) === 'Paused') ?? null;
+}
+
+export function nextPlayerBusName(players = [], currentBusName = '') {
+    const usable = listUsablePlayers(players);
+    if (usable.length < 2)
+        return '';
+
+    const current = String(currentBusName ?? '');
+    const index = usable.findIndex(player => player.busName === current);
+    const next = usable[(index + 1) % usable.length];
+    return next?.busName ?? '';
+}
+
+export function normalizeLoopStatus(value) {
+    const status = String(value ?? '').trim();
+    if (status === 'Track' || status === 'Playlist' || status === 'None')
+        return status;
+    return 'None';
+}
+
+export function nextLoopStatus(value) {
+    const status = normalizeLoopStatus(value);
+    if (status === 'None')
+        return 'Playlist';
+    if (status === 'Playlist')
+        return 'Track';
+    return 'None';
+}
+
+export function loopIconName(value) {
+    return normalizeLoopStatus(value) === 'Track'
+        ? 'media-playlist-repeat-song-symbolic'
+        : 'media-playlist-repeat-symbolic';
+}
+
+export function seekPositionFromFraction(fraction, length) {
+    const duration = parseMediaLength(length);
+    if (!duration)
+        return 0;
+    return Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * duration);
+}
+
+export function clickFraction(localX, width) {
+    const size = Math.max(1, Number(width) || 1);
+    return Math.max(0, Math.min(1, (Number(localX) || 0) / size));
+}
+
+export function readMprisBoolean(value, fallback = false) {
+    if (typeof value === 'boolean')
+        return value;
+    if (value === null || value === undefined)
+        return fallback;
+    const unpacked = value?.deep_unpack?.() ?? value;
+    if (typeof unpacked === 'boolean')
+        return unpacked;
+    return fallback;
 }
 
 export function shouldShowNowPlaying({enabled = true, player = null} = {}) {
@@ -235,5 +302,12 @@ export function nowPlayingLabels(player) {
         length: metadata.length,
         position: Math.max(0, Number(player?.position) || 0),
         status: normalizePlaybackStatus(player?.playbackStatus),
+        trackId: metadata.trackId,
+        canSeek: Boolean(player?.canSeek),
+        canControl: player?.canControl !== false,
+        shuffle: Boolean(player?.shuffle),
+        loopStatus: normalizeLoopStatus(player?.loopStatus),
+        canShuffle: Boolean(player?.canShuffle),
+        canLoop: Boolean(player?.canLoop),
     };
 }

@@ -10,6 +10,7 @@
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     AUTH_GAP,
@@ -24,7 +25,16 @@ import {
     clampWidgetOffset,
     normalizeWidgetPosition,
     placeLockWidgets,
+    resolveLockScreenSize,
 } from './widgetLayout.js';
+
+function primaryMonitorSize() {
+    const monitor = Main.layoutManager?.primaryMonitor;
+    return {
+        width: Math.round(monitor?.width || 0),
+        height: Math.round(monitor?.height || 0),
+    };
+}
 
 export const MacOSStackLayout = GObject.registerClass(
 class MacOSStackLayout extends Clutter.LayoutManager {
@@ -72,7 +82,7 @@ class MacOSStackLayout extends Clutter.LayoutManager {
 
 export const MacOSUnlockLayout = GObject.registerClass(
 class MacOSUnlockLayout extends Clutter.LayoutManager {
-    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgets, settings) {
+    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgets, settings, onAllocated = null) {
         super._init();
 
         this._dialog = dialog;
@@ -82,6 +92,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._escHint = escHint;
         this._widgets = widgets;
         this._settings = settings;
+        this._onAllocated = onAllocated;
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
@@ -93,7 +104,14 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
     }
 
     vfunc_allocate(container, box) {
-        const [screenWidth, screenHeight] = box.get_size();
+        const [boxWidth, boxHeight] = box.get_size();
+        const monitor = primaryMonitorSize();
+        const {width: screenWidth, height: screenHeight} = resolveLockScreenSize({
+            boxWidth,
+            boxHeight,
+            monitorWidth: monitor.width,
+            monitorHeight: monitor.height,
+        });
         const actorBox = new Clutter.ActorBox();
 
         this._clockBlock?.applyScale?.(screenHeight);
@@ -164,6 +182,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._allocatePlaced(this._widgets?.weather, placed.weather, actorBox);
         this._allocatePlaced(this._widgets?.system, placed.system, actorBox);
         this._allocatePlaced(this._widgets?.nowPlaying, placed.nowPlaying, actorBox);
+        this._allocateGlass(placed, pillBox, actorBox);
 
         const notifications = this._dialog._notificationsBox;
         if (notifications?.visible) {
@@ -206,6 +225,12 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         } else if (bottomButtons) {
             this._allocateHidden(bottomButtons, actorBox);
         }
+
+        try {
+            this._onAllocated?.();
+        } catch {
+            // Theme updates must never break lock screen layout.
+        }
     }
 
     _widgetSpec(actor, positionKey, offsetXKey, offsetYKey, fallbackPosition) {
@@ -222,6 +247,27 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
             offsetX: clampWidgetOffset(this._settings?.get_int?.(offsetXKey)),
             offsetY: clampWidgetOffset(this._settings?.get_int?.(offsetYKey)),
         };
+    }
+
+    _allocateGlass(placed, pillBox, actorBox) {
+        const glass = this._dialog._macosLockScreen?.glass;
+        if (!glass)
+            return;
+
+        this._allocatePlaced(glass.weather, placed.weather, actorBox);
+        this._allocatePlaced(glass.system, placed.system, actorBox);
+        this._allocatePlaced(glass.nowPlaying, placed.nowPlaying, actorBox);
+
+        const promptVisible = (this._dialog._adjustment?.value ?? 0) > 0.05;
+        if (promptVisible && pillBox) {
+            actorBox.x1 = pillBox.x;
+            actorBox.y1 = pillBox.y;
+            actorBox.x2 = pillBox.x + pillBox.width;
+            actorBox.y2 = pillBox.y + pillBox.height;
+            glass.password?.allocate(actorBox);
+        } else if (glass.password) {
+            this._allocateHidden(glass.password, actorBox);
+        }
     }
 
     _allocatePlaced(actor, placed, actorBox) {
