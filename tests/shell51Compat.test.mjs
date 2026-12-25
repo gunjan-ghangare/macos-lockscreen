@@ -65,9 +65,12 @@ test('Now Playing controls call MPRIS transport, seek, shuffle, and loop', () =>
 
 test('adaptive theme samples wallpaper without forbidden blur or pixbuf APIs', () => {
     const sampler = readFileSync(join(root, 'src/wallpaperSampler.js'), 'utf8');
+    const decoder = readFileSync(join(root, 'src/wallpaperDecode.js'), 'utf8');
     const theme = readFileSync(join(root, 'src/adaptiveTheme.js'), 'utf8');
-    assert.match(sampler, /Gdk\.Texture/);
+    assert.match(decoder, /Gdk\.TextureDownloader/);
+    assert.match(decoder, /new Gdk\.TextureDownloader\(texture\)/);
     assert.match(sampler, /downsampleRgba/);
     assert.doesNotMatch(sampler, /GdkPixbuf/);
+    assert.doesNotMatch(decoder, /GdkPixbuf/);
     assert.doesNotMatch(theme, /text-shadow/);
 });

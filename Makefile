@@ -86,7 +86,7 @@ need=["metadata.json","extension.js","prefs.js","stylesheet.css", \
 "src/mediaHelpers.js","src/nowPlayingWidget.js","src/widgetRow.js", \
 "src/widgetLayout.js","src/notificationSettings.js","src/systemWidget.js", \
 "src/systemSettings.js","src/clockSettings.js", \
-"src/adaptiveTheme.js","src/wallpaperSampler.js", \
+"src/adaptiveTheme.js","src/wallpaperSampler.js","src/wallpaperDecode.js", \
 "src/adaptiveThemeController.js","src/wallpaperBlur.js", \
 "src/glassBackdrop.js","src/pngEncoder.js"]; \
 missing=[n for n in need if n not in names]; \

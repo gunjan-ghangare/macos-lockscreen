@@ -4,7 +4,6 @@
  * change, and never runs per frame.
  */
 
-import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
@@ -21,6 +20,7 @@ import {
 } from './adaptiveTheme.js';
 import {buildFrostedWallpaper} from './wallpaperBlur.js';
 import {encodePngRgba} from './pngEncoder.js';
+import {loadImagePixels, pixelBufferHasVariance} from './wallpaperDecode.js';
 import {readWallpaperConfig} from './wallpaperRenderer.js';
 
 const DESKTOP_BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
@@ -103,42 +103,6 @@ function interfaceSettings() {
     }
 }
 
-function downloadTexturePixels(texture) {
-    const width = texture.get_width();
-    const height = texture.get_height();
-    if (width <= 0 || height <= 0)
-        return null;
-
-    try {
-        if (Gdk.TextureDownloader) {
-            const downloader = new Gdk.TextureDownloader({texture});
-            downloader.set_format(Gdk.MemoryFormat.R8G8B8A8);
-            const downloaded = downloader.download_bytes();
-            const bytes = Array.isArray(downloaded) ? downloaded[0] : downloaded;
-            const stride = Array.isArray(downloaded) ? downloaded[1] : width * 4;
-            const data = bytes?.get_data?.() ?? bytes;
-            if (data)
-                return {buffer: data, width, height, stride: stride || width * 4, format: 'rgba'};
-        }
-    } catch {
-        // Fall through to texture.download().
-    }
-
-    try {
-        const stride = width * 4;
-        const data = new Uint8Array(stride * height);
-        texture.download(data, stride);
-        return {buffer: data, width, height, stride, format: 'bgra'};
-    } catch {
-        return null;
-    }
-}
-
-function loadImagePixels(path) {
-    const texture = Gdk.Texture.new_from_filename(path);
-    return downloadTexturePixels(texture);
-}
-
 function loadImageGrid(path, scrim) {
     try {
         const pixels = loadImagePixels(path);
@@ -156,13 +120,41 @@ function loadImageGrid(path, scrim) {
     }
 }
 
+const FROST_CACHE_PREFIX = 'v4-frost-';
+
+function frostCacheDir() {
+    return GLib.build_filenamev([GLib.get_user_cache_dir(), 'macos-lockscreen']);
+}
+
 function frostCachePath(source, screenWidth, screenHeight) {
     const safe = String(source ?? 'wallpaper').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80);
     return GLib.build_filenamev([
-        GLib.get_user_cache_dir(),
-        'macos-lockscreen',
-        `frost-${safe}-${screenWidth}x${screenHeight}.png`,
+        frostCacheDir(),
+        `${FROST_CACHE_PREFIX}${safe}-${screenWidth}x${screenHeight}.png`,
     ]);
+}
+
+export function clearStaleFrostCache() {
+    const dir = Gio.File.new_for_path(frostCacheDir());
+    try {
+        const enumerator = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info = enumerator.next_file(null);
+        while (info) {
+            const name = info.get_name();
+            if (name && (name.startsWith('frost-') || name.startsWith('card-')) &&
+                !name.startsWith(FROST_CACHE_PREFIX) && !name.startsWith('v4-card-')) {
+                try {
+                    dir.get_child(name).delete(null);
+                } catch {
+                    // Cache file may already be gone.
+                }
+            }
+            info = enumerator.next_file(null);
+        }
+        enumerator.close(null);
+    } catch {
+        // Cache directory may not exist yet.
+    }
 }
 
 function saveRgbaPng(path, pixels) {
@@ -188,10 +180,23 @@ function saveRgbaPng(path, pixels) {
             );
         }
         texture.save_to_png(path);
+        if (pngFileLooksBlank(path, pixels.width, pixels.height))
+            throw new Error('frost PNG was blank');
         return path;
     } catch {
         GLib.file_set_contents(path, encodePngRgba(pixels.width, pixels.height, pixels.buffer));
         return path;
+    }
+}
+
+function pngFileLooksBlank(path, width, height) {
+    try {
+        const file = Gio.File.new_for_path(path);
+        const size = file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size();
+        const minSize = Math.max(256, Math.round(width * height * 0.05));
+        return size < minSize;
+    } catch {
+        return true;
     }
 }
 
@@ -252,15 +257,20 @@ export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
     const resolved = resolveWallpaperSampleSource(settings);
     const width = Math.max(1, Math.round(Number(screenWidth) || 1));
     const height = Math.max(1, Math.round(Number(screenHeight) || 1));
-    const key = `${resolved.source}:${resolved.fit}:${width}x${height}`;
-    if (frostCache.key === key && frostCache.frost)
+    if (width < 320 || height < 240)
+        return {key: '', path: '', frost: null};
+
+    const key = `v4:${resolved.source}:${resolved.fit}:${width}x${height}`;
+    if (frostCache.key === key && frostCache.frost &&
+        pixelBufferHasVariance(frostCache.frost.buffer, frostCache.frost.stride, frostCache.frost.width, frostCache.frost.height))
         return frostCache;
 
     try {
+        clearStaleFrostCache();
         let source = null;
         if (resolved.path)
             source = loadImagePixels(resolved.path);
-        if (!source) {
+        if (!source || !pixelBufferHasVariance(source.buffer, source.stride, source.width, source.height)) {
             const solid = solidColorGrid(resolved.color || '#1d2430', resolved.scrim);
             const buffer = new Uint8Array(solid.width * solid.height * 4);
             solid.pixels.forEach((pixel, index) => {
