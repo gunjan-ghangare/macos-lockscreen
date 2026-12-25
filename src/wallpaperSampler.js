@@ -19,6 +19,7 @@ import {
     pathFromPictureUri,
     solidColorGrid,
 } from './adaptiveTheme.js';
+import {buildFrostedWallpaper} from './wallpaperBlur.js';
 import {readWallpaperConfig} from './wallpaperRenderer.js';
 
 const DESKTOP_BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
@@ -29,6 +30,11 @@ let cache = {
     grid: null,
     fit: 'cover',
     source: '',
+};
+
+let frostCache = {
+    key: '',
+    path: '',
 };
 
 function fileMtime(path) {
@@ -126,10 +132,14 @@ function downloadTexturePixels(texture) {
     }
 }
 
+function loadImagePixels(path) {
+    const texture = Gdk.Texture.new_from_filename(path);
+    return downloadTexturePixels(texture);
+}
+
 function loadImageGrid(path, scrim) {
     try {
-        const texture = Gdk.Texture.new_from_filename(path);
-        const pixels = downloadTexturePixels(texture);
+        const pixels = loadImagePixels(path);
         if (!pixels)
             return null;
         return downsampleRgba({
@@ -142,6 +152,40 @@ function loadImageGrid(path, scrim) {
         logError(e, `macOS Lock Screen: failed to sample wallpaper ${path}`);
         return null;
     }
+}
+
+function frostCachePath(source, screenWidth, screenHeight) {
+    const safe = String(source ?? 'wallpaper').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80);
+    return GLib.build_filenamev([
+        GLib.get_user_cache_dir(),
+        'macos-lockscreen',
+        `frost-${safe}-${screenWidth}x${screenHeight}.png`,
+    ]);
+}
+
+function saveRgbaPng(path, pixels) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
+    const bytes = GLib.Bytes.new(pixels.buffer);
+    let texture = null;
+    try {
+        texture = new Gdk.MemoryTexture(
+            pixels.width,
+            pixels.height,
+            Gdk.MemoryFormat.R8G8B8A8,
+            bytes,
+            pixels.stride
+        );
+    } catch {
+        texture = Gdk.MemoryTexture.new(
+            pixels.width,
+            pixels.height,
+            Gdk.MemoryFormat.R8G8B8A8,
+            bytes,
+            pixels.stride
+        );
+    }
+    texture.save_to_png(path);
+    return path;
 }
 
 export function resolveWallpaperSampleSource(settings) {
@@ -197,8 +241,55 @@ export function loadWallpaperGrid(settings) {
     return {grid, fit: resolved.fit, source: resolved.source};
 }
 
+export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
+    const resolved = resolveWallpaperSampleSource(settings);
+    const width = Math.max(1, Math.round(Number(screenWidth) || 1));
+    const height = Math.max(1, Math.round(Number(screenHeight) || 1));
+    const key = `${resolved.source}:${resolved.fit}:${width}x${height}`;
+    if (frostCache.key === key && frostCache.path && fileIsReadable(frostCache.path))
+        return frostCache.path;
+
+    try {
+        let source = null;
+        if (resolved.path)
+            source = loadImagePixels(resolved.path);
+        if (!source) {
+            const solid = solidColorGrid(resolved.color || '#1d2430', resolved.scrim);
+            const buffer = new Uint8Array(solid.width * solid.height * 4);
+            solid.pixels.forEach((pixel, index) => {
+                buffer[index * 4] = pixel.r;
+                buffer[index * 4 + 1] = pixel.g;
+                buffer[index * 4 + 2] = pixel.b;
+                buffer[index * 4 + 3] = 255;
+            });
+            source = {
+                buffer,
+                width: solid.width,
+                height: solid.height,
+                stride: solid.width * 4,
+                format: 'rgba',
+            };
+        }
+
+        const frosted = buildFrostedWallpaper(source, {
+            screenWidth: width,
+            screenHeight: height,
+            fit: resolved.fit,
+            scrim: resolved.scrim,
+        });
+        const path = frostCachePath(resolved.source, width, height);
+        saveRgbaPng(path, frosted);
+        frostCache = {key, path};
+        return path;
+    } catch (e) {
+        logError(e, 'macOS Lock Screen: failed to build the frosted wallpaper');
+        return '';
+    }
+}
+
 export function invalidateWallpaperSampleCache() {
     cache = {key: '', grid: null, fit: 'cover', source: ''};
+    frostCache = {key: '', path: ''};
 }
 
 export function watchDesktopBackground(owner, callback) {

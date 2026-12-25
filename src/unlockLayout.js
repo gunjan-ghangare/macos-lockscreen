@@ -165,6 +165,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._allocatePlaced(this._widgets?.weather, placed.weather, actorBox);
         this._allocatePlaced(this._widgets?.system, placed.system, actorBox);
         this._allocatePlaced(this._widgets?.nowPlaying, placed.nowPlaying, actorBox);
+        this._allocateGlass(placed, pillBox, actorBox);
 
         const notifications = this._dialog._notificationsBox;
         if (notifications?.visible) {
@@ -229,6 +230,27 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
             offsetX: clampWidgetOffset(this._settings?.get_int?.(offsetXKey)),
             offsetY: clampWidgetOffset(this._settings?.get_int?.(offsetYKey)),
         };
+    }
+
+    _allocateGlass(placed, pillBox, actorBox) {
+        const glass = this._dialog._macosLockScreen?.glass;
+        if (!glass)
+            return;
+
+        this._allocatePlaced(glass.weather, placed.weather, actorBox);
+        this._allocatePlaced(glass.system, placed.system, actorBox);
+        this._allocatePlaced(glass.nowPlaying, placed.nowPlaying, actorBox);
+
+        const promptVisible = (this._dialog._adjustment?.value ?? 0) > 0.05;
+        if (promptVisible && pillBox) {
+            actorBox.x1 = pillBox.x;
+            actorBox.y1 = pillBox.y;
+            actorBox.x2 = pillBox.x + pillBox.width;
+            actorBox.y2 = pillBox.y + pillBox.height;
+            glass.password?.allocate(actorBox);
+        } else if (glass.password) {
+            this._allocateHidden(glass.password, actorBox);
+        }
     }
 
     _allocatePlaced(actor, placed, actorBox) {

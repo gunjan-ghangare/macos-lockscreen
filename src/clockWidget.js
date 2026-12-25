@@ -152,10 +152,13 @@ class MacOSLockClock extends St.BoxLayout {
     }
 
     _applyLabelStyles() {
-        const timeStyle = `font-weight: ${this._fontWeight}; font-size: ${this._fontSize}px; color: ${this._timeColor};`;
+        const shadow = this._ink === 'dark'
+            ? '0 1px 2px rgba(255, 255, 255, 0.35)'
+            : '0 1px 2px rgba(0, 0, 0, 0.55)';
+        const timeStyle = `font-weight: ${this._fontWeight}; font-size: ${this._fontSize}px; color: ${this._timeColor}; text-shadow: ${shadow};`;
         this._hoursLabel.style = timeStyle;
         this._minutesLabel.style = timeStyle;
-        this._dateLabel.style = `font-size: ${this._dateSize}px; color: ${this._dateColor};`;
+        this._dateLabel.style = `font-size: ${this._dateSize}px; color: ${this._dateColor}; text-shadow: ${shadow};`;
 
         const dot = Math.max(7, Math.round(this._fontSize * 0.1));
         this._colonDotTop.set_size(dot, dot);
