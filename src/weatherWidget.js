@@ -9,7 +9,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
-import {inkColorCss} from './adaptiveTheme.js';
+import {inkColorCss, textShadowCss} from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {createHttpSession, fetchJson} from './httpClient.js';
 import {
@@ -192,6 +192,7 @@ class MacOSWeatherWidget extends St.BoxLayout {
         const iconColor = theme ? inkColorCss(theme, 'secondary') : 'rgba(255, 255, 255, 0.92)';
         const primary = theme ? inkColorCss(theme, 'primary') : '#ffffff';
         const muted = theme ? inkColorCss(theme, 'muted') : 'rgba(255, 255, 255, 0.78)';
+        const shadow = textShadowCss(theme);
         for (const icon of [
             this._pinIcon,
             this._icon,
@@ -207,14 +208,14 @@ class MacOSWeatherWidget extends St.BoxLayout {
             if (icon)
                 icon.style = `color: ${iconColor};`;
         }
-        this._tempLabel.style = `color: ${primary};`;
-        this._cityLabel.style = `color: ${muted};`;
-        this._conditionLabel.style = `color: ${muted};`;
-        this._minLabel.style = `color: ${muted};`;
-        this._maxLabel.style = `color: ${muted};`;
+        this._tempLabel.style = `color: ${primary}; text-shadow: ${shadow};`;
+        this._cityLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._conditionLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._minLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._maxLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
         for (const detail of [this._feels, this._humidity, this._wind, this._uv, this._cloud, this._sixth, this._sunrise, this._sunset]) {
-            detail.captionLabel.style = `color: ${muted};`;
-            detail.valueLabel.style = `color: ${primary};`;
+            detail.captionLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+            detail.valueLabel.style = `color: ${primary}; text-shadow: ${shadow};`;
         }
         const track = theme?.ink === 'dark' ? 'rgba(20, 24, 32, 0.22)' : 'rgba(255, 255, 255, 0.22)';
         const fill = theme?.ink === 'dark' ? 'rgba(20, 24, 32, 0.82)' : 'rgba(255, 255, 255, 0.88)';

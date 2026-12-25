@@ -137,7 +137,7 @@ test('samples a downscaled grid and chooses readable frost themes', () => {
     const glass = widgetSurfaceStyle(busyTheme);
     assert.match(glass, /background-color:/);
     assert.doesNotMatch(glass, /background-gradient-start:/);
-    assert.match(glass, /border: 1px solid rgba\(255, 255, 255, 0\.18\)/);
+    assert.match(glass, /border: 1px solid rgba\(255, 255, 255, 0\.24\)/);
     assert.match(glass, /border-radius: 26px/);
     assert.match(glass, /box-shadow: none/);
     assert.ok(glassBorderSides(busyTheme).top);
