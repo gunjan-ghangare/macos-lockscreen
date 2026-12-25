@@ -10,6 +10,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {AdaptiveThemeController} from './adaptiveThemeController.js';
 import {AuthStyler} from './authStyler.js';
 import {MacOSLockClock} from './clockWidget.js';
 import {
@@ -108,6 +109,11 @@ export class LockScreenManager {
         this._originalLayout = null;
         this._originalStackLayout = null;
         this._authStyler = new AuthStyler();
+        this._panelStyler = null;
+        this._theme = new AdaptiveThemeController(settings, () => {
+            this._panelStyler?.setInk(this._theme.getPanelInk());
+        });
+        this._mediaClickUntil = 0;
         this._isPasswordVisible = false;
         this._focusedOnce = false;
         this._swipeActive = false;
@@ -125,6 +131,10 @@ export class LockScreenManager {
         return this._settings;
     }
 
+    setPanelStyler(panelStyler) {
+        this._panelStyler = panelStyler ?? null;
+    }
+
     isPasswordVisible() {
         return this._isPasswordVisible;
     }
@@ -135,6 +145,7 @@ export class LockScreenManager {
 
     enable() {
         this._settings.connectObject('changed', () => this.refresh(), this);
+        this._theme.enable();
         this.attachExistingDialog();
     }
 
@@ -146,8 +157,18 @@ export class LockScreenManager {
         }
 
         this.undecorateDialog(this._dialog ?? Main.screenShield?._dialog ?? null);
+        this._theme?.disable();
+        this._panelStyler = null;
         this._authStyler.reset();
         this._dialog = null;
+    }
+
+    noteMediaPointer() {
+        this._mediaClickUntil = GLib.get_monotonic_time() + 450_000;
+    }
+
+    shouldSuppressUnlockClick() {
+        return GLib.get_monotonic_time() <= this._mediaClickUntil;
     }
 
     attachExistingDialog() {
@@ -195,6 +216,8 @@ export class LockScreenManager {
         } catch {
             // Ignore destroyed actors.
         }
+
+        this._theme?.detach();
 
         if (state) {
             try {
@@ -277,6 +300,7 @@ export class LockScreenManager {
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
         applyLockScreenWallpaper(this._dialog, this._settings);
         this._applyNotificationVisibility(this._dialog);
+        this._theme?.refresh();
         try {
             this._mainBox?.queue_relayout?.();
             this._dialog.queue_relayout?.();
@@ -293,6 +317,7 @@ export class LockScreenManager {
             this._authStyler.apply(dialog._authPrompt);
             if (dialog._promptBox)
                 dialog._promptBox.clip_to_allocation = true;
+            this._theme?.scheduleApply();
         }
     }
 
@@ -396,6 +421,7 @@ export class LockScreenManager {
         let widgets = null;
         try {
             widgets = new MacOSLockWidgets(this._settings);
+            widgets?.setMediaPointerHandler(() => this.noteMediaPointer());
         } catch (e) {
             logError(e, 'macOS Lock Screen: failed to create the lock screen widgets');
             try {
@@ -427,7 +453,8 @@ export class LockScreenManager {
             pillBox: null,
         };
         mainBox.layout_manager = new MacOSUnlockLayout(
-            dialog, clock, userBlock, idleHint, escHint, widgets, this._settings);
+            dialog, clock, userBlock, idleHint, escHint, widgets, this._settings,
+            () => this._theme?.scheduleApply());
 
         try {
             if (dialog._stack)
@@ -464,6 +491,15 @@ export class LockScreenManager {
 
         this._applyPromptChrome(dialog, dialog._adjustment?.value ?? 0);
         this._userBlock.setPromptVisible(false);
+        this._theme.attach(dialog, {
+            clock,
+            userBlock,
+            idleHint,
+            escHint,
+            weather: widgets?.weather,
+            system: widgets?.system,
+            nowPlaying: widgets?.nowPlaying,
+        });
     }
 
     _onDialogDestroy(dialog) {

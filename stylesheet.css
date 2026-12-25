@@ -266,11 +266,12 @@
 
 .macos-lockscreen-weather {
   spacing: 6px;
-  min-width: 220px;
-  max-width: 248px;
-  padding: 4px 2px;
-  background-color: transparent;
-  border: none;
+  min-width: 236px;
+  max-width: 268px;
+  padding: 12px 14px;
+  background-color: rgba(12, 18, 28, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
   box-shadow: none;
 }
 
@@ -334,6 +335,7 @@
 .macos-lockscreen-now-playing-track {
   background-color: rgba(255, 255, 255, 0.22);
   border-radius: 999px;
+  padding: 4px 0px;
 }
 
 .macos-lockscreen-weather-range-fill {
@@ -346,8 +348,8 @@
   min-width: 236px;
   max-width: 268px;
   padding: 12px 14px 12px 14px;
-  background-color: rgba(18, 36, 64, 0.46);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(12, 18, 28, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 22px;
   box-shadow: none;
 }
@@ -399,11 +401,11 @@
 
 .macos-lockscreen-now-playing {
   spacing: 12px;
-  min-width: 320px;
-  max-width: 360px;
+  min-width: 368px;
+  max-width: 420px;
   padding: 12px;
-  background-color: rgba(92, 42, 32, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: rgba(12, 18, 28, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 22px;
   box-shadow: none;
 }
@@ -423,7 +425,7 @@
 
 .macos-lockscreen-now-playing-meta {
   spacing: 3px;
-  width: 196px;
+  width: 236px;
 }
 
 .macos-lockscreen-now-playing-title {
@@ -484,4 +486,56 @@
 .macos-lockscreen-now-playing-play:focus {
   background-color: #3adf68;
   box-shadow: none;
+}
+
+.macos-lockscreen-now-playing-shuffle,
+.macos-lockscreen-now-playing-repeat,
+.macos-lockscreen-now-playing-player {
+  width: 24px;
+  height: 24px;
+}
+
+.macos-lockscreen-ink-dark .macos-lockscreen-date,
+.macos-lockscreen-ink-dark .macos-lockscreen-time,
+.macos-lockscreen-ink-dark .macos-lockscreen-username,
+.macos-lockscreen-ink-dark .macos-lockscreen-idle-hint,
+.macos-lockscreen-ink-dark .macos-lockscreen-esc-hint,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-temp,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-city,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-condition,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-range-label,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-detail-caption,
+.macos-lockscreen-ink-dark .macos-lockscreen-weather-detail-value,
+.macos-lockscreen-ink-dark .macos-lockscreen-system-header,
+.macos-lockscreen-ink-dark .macos-lockscreen-system-load-value,
+.macos-lockscreen-ink-dark .macos-lockscreen-system-load-caption,
+.macos-lockscreen-ink-dark .macos-lockscreen-system-stat-value,
+.macos-lockscreen-ink-dark .macos-lockscreen-now-playing-title,
+.macos-lockscreen-ink-dark .macos-lockscreen-now-playing-artist,
+.macos-lockscreen-ink-dark .macos-lockscreen-now-playing-album,
+.macos-lockscreen-ink-dark .macos-lockscreen-now-playing-time {
+  color: rgba(16, 18, 24, 0.94);
+}
+
+.macos-lockscreen-ink-dark .macos-lockscreen-colon-dot {
+  background-color: rgba(16, 18, 24, 0.94);
+}
+
+.macos-lockscreen-frost-light.macos-lockscreen-weather,
+.macos-lockscreen-frost-light.macos-lockscreen-system,
+.macos-lockscreen-frost-light.macos-lockscreen-now-playing {
+  background-color: rgba(246, 247, 250, 0.74);
+  border: 1px solid rgba(18, 22, 28, 0.18);
+}
+
+.macos-lockscreen-frost-strong.macos-lockscreen-weather,
+.macos-lockscreen-frost-strong.macos-lockscreen-system,
+.macos-lockscreen-frost-strong.macos-lockscreen-now-playing {
+  background-color: rgba(10, 14, 22, 0.78);
+}
+
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-weather,
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-system,
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-now-playing {
+  background-color: rgba(248, 249, 252, 0.82);
 }

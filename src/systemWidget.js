@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
+import {inkColorCss} from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {
     SYSTEM_REFRESH_MS,
@@ -104,6 +105,7 @@ class MacOSSystemWidget extends St.BoxLayout {
         });
 
         this._settings = settings;
+        this._theme = null;
         this._timeoutId = 0;
         this._destroyed = false;
         this._active = false;
@@ -158,6 +160,21 @@ class MacOSSystemWidget extends St.BoxLayout {
         this.connectObject('destroy', () => this._onDestroy(), this);
         this._connectUpower();
         this.syncSettings();
+    }
+
+    applyContrast(theme) {
+        this._theme = theme ?? null;
+        const primary = theme ? inkColorCss(theme, 'primary') : '#ffffff';
+        const muted = theme ? inkColorCss(theme, 'muted') : 'rgba(255, 255, 255, 0.72)';
+        const secondary = theme ? inkColorCss(theme, 'secondary') : 'rgba(255, 255, 255, 0.92)';
+        const icon = theme ? inkColorCss(theme, 'secondary') : 'rgba(255, 255, 255, 0.88)';
+        this._header.style = `color: ${muted};`;
+        this._loadLabel.style = `color: ${primary};`;
+        this._loadCaption.style = `color: ${muted};`;
+        for (const stat of [this._battery, this._ram, this._uptime, this._network]) {
+            stat.label.style = `color: ${secondary};`;
+            stat.icon.style = `color: ${icon};`;
+        }
     }
 
     setActive(active) {

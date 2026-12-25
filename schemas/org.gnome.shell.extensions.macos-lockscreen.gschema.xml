@@ -46,6 +46,11 @@
       <summary>Show top-right status items</summary>
       <description>Show keyboard input source, battery, and network status items on the lock screen top bar.</description>
     </key>
+    <key name="adaptive-widget-theme" type="b">
+      <default>true</default>
+      <summary>Adapt widgets to the wallpaper</summary>
+      <description>Sample the lock screen wallpaper once when it loads or changes, then tune widget frost, borders, and text contrast so the clock, weather, system, Now Playing, and unlock labels stay readable.</description>
+    </key>
     <key name="custom-wallpaper-enabled" type="b">
       <default>false</default>
       <summary>Use a custom lock screen wallpaper</summary>
