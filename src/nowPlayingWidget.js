@@ -13,7 +13,7 @@ import St from 'gi://St';
 
 import {SETTINGS_KEYS} from './constants.js';
 import {IMAGE_ACCEPT, createHttpSession, fetchBytes} from './httpClient.js';
-import {inkColorCss} from './adaptiveTheme.js';
+import {inkColorCss, textShadowCss} from './adaptiveTheme.js';
 import {
     FALLBACK_ART_ICON,
     artCacheStem,
@@ -414,11 +414,12 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         const primary = theme ? inkColorCss(theme, 'primary') : '#ffffff';
         const muted = theme ? inkColorCss(theme, 'muted') : 'rgba(255, 255, 255, 0.72)';
         const secondary = theme ? inkColorCss(theme, 'secondary') : 'rgba(255, 255, 255, 0.92)';
-        this._titleLabel.style = `color: ${primary};`;
-        this._artistLabel.style = `color: ${muted};`;
-        this._albumLabel.style = `color: ${muted};`;
-        this._elapsedLabel.style = `color: ${muted};`;
-        this._durationLabel.style = `color: ${muted};`;
+        const shadow = textShadowCss(theme);
+        this._titleLabel.style = `color: ${primary}; text-shadow: ${shadow};`;
+        this._artistLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._albumLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._elapsedLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
+        this._durationLabel.style = `color: ${muted}; text-shadow: ${shadow};`;
         this._artFallback.style = `color: ${secondary};`;
         const track = theme?.ink === 'dark' ? 'rgba(20, 24, 32, 0.22)' : 'rgba(255, 255, 255, 0.22)';
         this._progressTrack.style = `background-color: ${track};`;

@@ -430,17 +430,17 @@ export const GLASS_RADIUS = 26;
 function frostAlpha(theme) {
     if (theme.frost === FROST_LIGHT) {
         if (theme.strength === STRENGTH_STRONG)
-            return 0.56;
+            return 0.14;
         if (theme.strength === STRENGTH_MEDIUM)
-            return 0.50;
-        return 0.46;
+            return 0.12;
+        return 0.10;
     }
 
     if (theme.strength === STRENGTH_STRONG)
-        return 0.58;
+        return 0.26;
     if (theme.strength === STRENGTH_MEDIUM)
-        return 0.54;
-    return 0.50;
+        return 0.22;
+    return 0.18;
 }
 
 function mixChannel(base, tint, amount) {
@@ -456,9 +456,9 @@ export function cardBackgroundCss(theme) {
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     }
 
-    const r = mixChannel(18, theme.tint.r, 0.16);
-    const g = mixChannel(22, theme.tint.g, 0.16);
-    const b = mixChannel(28, theme.tint.b, 0.16);
+    const r = mixChannel(12, theme.tint.r, 0.22);
+    const g = mixChannel(18, theme.tint.g, 0.22);
+    const b = mixChannel(16, theme.tint.b, 0.22);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
@@ -473,8 +473,8 @@ export function cardBorderCss(theme) {
 
 export function glassBorderSides(theme) {
     const hairline = theme.frost === FROST_LIGHT
-        ? 'rgba(255, 255, 255, 0.28)'
-        : 'rgba(255, 255, 255, 0.18)';
+        ? 'rgba(255, 255, 255, 0.32)'
+        : 'rgba(255, 255, 255, 0.24)';
     return {
         top: hairline,
         left: hairline,
@@ -520,7 +520,7 @@ export function scrimBackgroundCss(theme) {
 export function widgetSurfaceStyle(theme, {radius = GLASS_RADIUS, padding = '', imageUri = ''} = {}) {
     const border = glassBorderSides(theme).top;
     const parts = [
-        `background-color: ${cardBackgroundCss(theme)}`,
+        imageUri ? 'background-color: transparent' : `background-color: ${cardBackgroundCss(theme)}`,
         `border: 1px solid ${border}`,
         `border-radius: ${radius}px`,
         'box-shadow: none',
