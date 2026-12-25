@@ -13,6 +13,7 @@ import {
     BADGE_SIZE,
     SETTINGS_KEYS,
 } from './constants.js';
+import {inkColorCss} from './adaptiveTheme.js';
 
 function initialsFromName(name) {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
@@ -43,6 +44,7 @@ class MacOSUserBlock extends St.BoxLayout {
         this._settings = settings;
         this._onActivate = onActivate;
         this._promptVisible = false;
+        this._theme = null;
 
         this._userManager = AccountsService.UserManager.get_default();
         this._user = this._userManager.get_user(GLib.get_user_name());
@@ -111,9 +113,6 @@ class MacOSUserBlock extends St.BoxLayout {
             this
         );
 
-        const themeContext = St.ThemeContext.get_for_stage(global.stage);
-        themeContext.connectObject('notify::scale-factor', () => this._syncAvatarSize(), this);
-
         this.connectObject('destroy', () => this._onDestroy(), this);
 
         this._syncUser();
@@ -133,6 +132,16 @@ class MacOSUserBlock extends St.BoxLayout {
     syncSettings() {
         this._syncBadge();
         this._syncUser();
+    }
+
+    applyContrast(theme) {
+        this._theme = theme ?? null;
+        const nameColor = theme ? inkColorCss(theme, 'primary') : '#ffffff';
+        const shadow = theme?.ink === 'dark'
+            ? '0 1px 2px rgba(255, 255, 255, 0.35)'
+            : '0 1px 2px rgba(0, 0, 0, 0.55)';
+        this._nameLabel.style = `color: ${nameColor}; text-shadow: ${shadow};`;
+        this._monogram.style = `color: ${theme?.ink === 'dark' ? '#1c1c1e' : '#ffffff'};`;
     }
 
     _activate() {
@@ -156,12 +165,11 @@ class MacOSUserBlock extends St.BoxLayout {
     }
 
     _syncAvatarSize() {
-        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
-        const size = AVATAR_SIZE * scaleFactor;
-        const badge = BADGE_SIZE * scaleFactor;
-        this._avatarBin.set_size(size, size);
-        this._avatar.set_size(size, size);
-        this._badge.set_size(badge, badge);
+        // Actor sizes are logical pixels. Multiplying by the UI scale factor
+        // made the avatar grow after the first frame on fractional scaling.
+        this._avatarBin.set_size(AVATAR_SIZE, AVATAR_SIZE);
+        this._avatar.set_size(AVATAR_SIZE, AVATAR_SIZE);
+        this._badge.set_size(BADGE_SIZE, BADGE_SIZE);
     }
 
     _syncUser() {

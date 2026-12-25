@@ -471,6 +471,18 @@ export default class MacOSLockScreenPreferences extends ExtensionPreferences {
         });
         page.add(appearanceGroup);
 
+        const adaptiveRow = new Adw.SwitchRow({
+            title: _('Adapt widgets to wallpaper'),
+            subtitle: _('Sample the wallpaper once and tune widget frost and text contrast so labels stay readable.'),
+        });
+        settings.bind(
+            SETTINGS_KEYS.adaptiveWidgetTheme,
+            adaptiveRow,
+            'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        appearanceGroup.add(adaptiveRow);
+
         const badgeRow = new Adw.SwitchRow({
             title: _('Show logged-in badge'),
             subtitle: _('Display the small orange checkmark on the user avatar.'),

@@ -50,3 +50,34 @@ test('Now Playing album art uses St.Bin child alignment instead of fill properti
     assert.doesNotMatch(source, /\bx_fill\b/);
     assert.doesNotMatch(source, /\by_fill\b/);
 });
+
+test('Now Playing controls call MPRIS transport, seek, shuffle, and loop', () => {
+    const source = readFileSync(join(root, 'src/nowPlayingWidget.js'), 'utf8');
+    assert.match(source, /_callPlayer\('Previous'\)/);
+    assert.match(source, /_callPlayer\('PlayPause'\)/);
+    assert.match(source, /_callPlayer\('Next'\)/);
+    assert.match(source, /SetPosition/);
+    assert.match(source, /'Shuffle'/);
+    assert.match(source, /'LoopStatus'/);
+    assert.match(source, /GestureState\.CLAIMED/);
+    assert.match(source, /setMediaPointerHandler/);
+});
+
+test('avatar size stays in logical pixels on fractional scaling', () => {
+    const source = readFileSync(join(root, 'src/userBlock.js'), 'utf8');
+    assert.match(source, /set_size\(AVATAR_SIZE, AVATAR_SIZE\)/);
+    assert.doesNotMatch(source, /AVATAR_SIZE \* scaleFactor/);
+    assert.doesNotMatch(source, /BADGE_SIZE \* scaleFactor/);
+});
+
+test('adaptive theme samples wallpaper without forbidden blur or pixbuf APIs', () => {
+    const sampler = readFileSync(join(root, 'src/wallpaperSampler.js'), 'utf8');
+    const decoder = readFileSync(join(root, 'src/wallpaperDecode.js'), 'utf8');
+    const theme = readFileSync(join(root, 'src/adaptiveTheme.js'), 'utf8');
+    assert.match(decoder, /Gdk\.TextureDownloader/);
+    assert.match(decoder, /new Gdk\.TextureDownloader\(texture\)/);
+    assert.match(sampler, /downsampleRgba/);
+    assert.doesNotMatch(sampler, /GdkPixbuf/);
+    assert.doesNotMatch(decoder, /GdkPixbuf/);
+    assert.doesNotMatch(theme, /text-shadow/);
+});

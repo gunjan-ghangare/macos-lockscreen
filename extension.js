@@ -27,6 +27,7 @@ export default class MacOSLockScreenExtension extends Extension {
         this._patchScreenShield();
         this._patchAuthPrompt();
 
+        this._manager.setPanelStyler(this._panelStyler);
         this._manager.enable();
         this._panelStyler.enable();
     }
@@ -108,6 +109,11 @@ export default class MacOSLockScreenExtension extends Extension {
                 // that resets AuthPrompt / re-grabs focus. Ignore repeats once
                 // the prompt page is already active.
                 if (this._macosLockScreen && this._activePage === this._promptBox)
+                    return;
+
+                // Now Playing controls claim the click so transport buttons
+                // do not also open the password prompt.
+                if (this._macosLockScreen && manager.shouldSuppressUnlockClick())
                     return;
 
                 originalMethod.apply(this, args);

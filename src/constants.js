@@ -49,6 +49,7 @@ export const SETTINGS_KEYS = {
     nowPlayingPosition: 'now-playing-position',
     nowPlayingOffsetX: 'now-playing-offset-x',
     nowPlayingOffsetY: 'now-playing-offset-y',
+    adaptiveWidgetTheme: 'adaptive-widget-theme',
 };
 
 export const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';

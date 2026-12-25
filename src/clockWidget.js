@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     clockDateSizeForScreen,
@@ -53,8 +54,12 @@ class MacOSLockClock extends St.BoxLayout {
         this._destroyed = false;
         this._fontSize = DEFAULT_CLOCK_SIZE;
         this._dateSize = 18;
-        this._screenHeight = 1080;
+        this._screenHeight = Math.round(Main.layoutManager?.primaryMonitor?.height || 0) || 1080;
         this._fontWeight = CLOCK_WEIGHTS.sonoma;
+        this._ink = 'light';
+        this._timeColor = 'rgba(255, 255, 255, 0.96)';
+        this._dateColor = 'rgba(255, 255, 255, 0.92)';
+        this._colonColor = 'rgba(255, 255, 255, 0.92)';
 
         this._dateLabel = new St.Label({
             style_class: 'macos-lockscreen-date',
@@ -124,6 +129,15 @@ class MacOSLockClock extends St.BoxLayout {
         this._applyScale();
     }
 
+    applyContrast(theme) {
+        const darkInk = theme?.ink === 'dark';
+        this._ink = darkInk ? 'dark' : 'light';
+        this._timeColor = darkInk ? 'rgba(16, 18, 24, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+        this._dateColor = darkInk ? 'rgba(22, 26, 32, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+        this._colonColor = this._timeColor;
+        this._applyLabelStyles();
+    }
+
     _applyScale() {
         const preferred = this._settings?.get_int?.(SETTINGS_KEYS.clockSize);
         const fontSize = clockFontSizeForScreen(preferred, this._screenHeight);
@@ -139,14 +153,19 @@ class MacOSLockClock extends St.BoxLayout {
     }
 
     _applyLabelStyles() {
-        const timeStyle = `font-weight: ${this._fontWeight}; font-size: ${this._fontSize}px;`;
+        const shadow = this._ink === 'dark'
+            ? '0 1px 2px rgba(255, 255, 255, 0.35)'
+            : '0 1px 2px rgba(0, 0, 0, 0.55)';
+        const timeStyle = `font-weight: ${this._fontWeight}; font-size: ${this._fontSize}px; color: ${this._timeColor}; text-shadow: ${shadow};`;
         this._hoursLabel.style = timeStyle;
         this._minutesLabel.style = timeStyle;
-        this._dateLabel.style = `font-size: ${this._dateSize}px;`;
+        this._dateLabel.style = `font-size: ${this._dateSize}px; color: ${this._dateColor}; text-shadow: ${shadow};`;
 
         const dot = Math.max(7, Math.round(this._fontSize * 0.1));
         this._colonDotTop.set_size(dot, dot);
         this._colonDotBottom.set_size(dot, dot);
+        this._colonDotTop.style = `background-color: ${this._colonColor};`;
+        this._colonDotBottom.style = `background-color: ${this._colonColor};`;
         const colonPad = Math.max(12, Math.round(this._fontSize * 0.16));
         this._colon.style = `padding: ${colonPad}px 2px 0px 2px;`;
         this._colon.set_spacing?.(Math.max(12, Math.round(this._fontSize * 0.14)));
