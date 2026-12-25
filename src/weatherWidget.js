@@ -76,6 +76,7 @@ class MacOSWeatherWidget extends St.BoxLayout {
             y_align: Clutter.ActorAlign.START,
             reactive: false,
             track_hover: false,
+            clip_to_allocation: true,
         });
 
         this._settings = settings;

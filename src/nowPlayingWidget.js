@@ -148,6 +148,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             reactive: true,
             track_hover: false,
             visible: false,
+            clip_to_allocation: true,
         });
 
         this._settings = settings;

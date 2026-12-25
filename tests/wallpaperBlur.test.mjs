@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+    bakeFrostedCard,
     boxBlurRgba,
     buildFrostedWallpaper,
     downscaleRgba,
     frostBlurChangesSharpPixels,
 } from '../src/wallpaperBlur.js';
+import {encodePngRgba} from '../src/pngEncoder.js';
 
 function solid(width, height, rgb) {
     const buffer = new Uint8Array(width * height * 4);
@@ -50,4 +52,23 @@ test('downscales and blurs a sharp checkerboard into a softer frost buffer', () 
     assert.equal(frosted.height, 6);
     assert.equal(frosted.screenWidth, 32);
     assert.equal(frosted.screenHeight, 24);
+
+    const card = bakeFrostedCard({
+        frost: frosted,
+        screenWidth: 32,
+        screenHeight: 24,
+        rect: {x: 4, y: 4, width: 12, height: 10},
+        radius: 3,
+        tint: {r: 18, g: 22, b: 28, a: 0.55},
+    });
+    assert.equal(card.width, 12);
+    assert.equal(card.height, 10);
+    assert.ok(card.buffer[3] < 40);
+    assert.ok(card.buffer[(5 * 12 + 6) * 4 + 3] > 200);
+
+    const png = encodePngRgba(card.width, card.height, card.buffer);
+    assert.equal(png[0], 137);
+    assert.equal(png[1], 80);
+    assert.equal(png[2], 78);
+    assert.equal(png[3], 71);
 });

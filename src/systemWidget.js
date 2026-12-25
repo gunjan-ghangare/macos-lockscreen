@@ -102,6 +102,7 @@ class MacOSSystemWidget extends St.BoxLayout {
             y_align: Clutter.ActorAlign.CENTER,
             reactive: false,
             track_hover: false,
+            clip_to_allocation: true,
         });
 
         this._settings = settings;

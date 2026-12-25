@@ -430,17 +430,17 @@ export const GLASS_RADIUS = 26;
 function frostAlpha(theme) {
     if (theme.frost === FROST_LIGHT) {
         if (theme.strength === STRENGTH_STRONG)
-            return 0.46;
+            return 0.56;
         if (theme.strength === STRENGTH_MEDIUM)
-            return 0.40;
-        return 0.34;
+            return 0.50;
+        return 0.46;
     }
 
     if (theme.strength === STRENGTH_STRONG)
-        return 0.45;
+        return 0.58;
     if (theme.strength === STRENGTH_MEDIUM)
-        return 0.38;
-    return 0.32;
+        return 0.54;
+    return 0.50;
 }
 
 function mixChannel(base, tint, amount) {
@@ -472,27 +472,19 @@ export function cardBorderCss(theme) {
 }
 
 export function glassBorderSides(theme) {
-    if (theme.frost === FROST_LIGHT) {
-        return {
-            top: 'rgba(255, 255, 255, 0.42)',
-            left: 'rgba(255, 255, 255, 0.28)',
-            right: 'rgba(24, 28, 36, 0.10)',
-            bottom: 'rgba(24, 28, 36, 0.08)',
-        };
-    }
-
+    const hairline = theme.frost === FROST_LIGHT
+        ? 'rgba(255, 255, 255, 0.28)'
+        : 'rgba(255, 255, 255, 0.18)';
     return {
-        top: 'rgba(255, 255, 255, 0.30)',
-        left: 'rgba(255, 255, 255, 0.22)',
-        right: 'rgba(255, 255, 255, 0.08)',
-        bottom: 'rgba(255, 255, 255, 0.08)',
+        top: hairline,
+        left: hairline,
+        right: hairline,
+        bottom: hairline,
     };
 }
 
-export function glassShadowCss(theme) {
-    if (theme.frost === FROST_LIGHT)
-        return '0 6px 14px rgba(18, 22, 30, 0.14)';
-    return '0 6px 14px rgba(0, 0, 0, 0.22)';
+export function glassShadowCss(_theme) {
+    return 'none';
 }
 
 export function textShadowCss(theme) {
@@ -525,17 +517,19 @@ export function scrimBackgroundCss(theme) {
     return 'transparent';
 }
 
-export function widgetSurfaceStyle(theme, {radius = GLASS_RADIUS, padding = ''} = {}) {
-    const border = glassBorderSides(theme);
+export function widgetSurfaceStyle(theme, {radius = GLASS_RADIUS, padding = '', imageUri = ''} = {}) {
+    const border = glassBorderSides(theme).top;
     const parts = [
         `background-color: ${cardBackgroundCss(theme)}`,
-        `border-top: 1px solid ${border.top}`,
-        `border-right: 1px solid ${border.right}`,
-        `border-bottom: 1px solid ${border.bottom}`,
-        `border-left: 1px solid ${border.left}`,
+        `border: 1px solid ${border}`,
         `border-radius: ${radius}px`,
-        `box-shadow: ${glassShadowCss(theme)}`,
+        'box-shadow: none',
     ];
+    if (imageUri) {
+        parts.unshift(`background-image: url("${imageUri}")`);
+        parts.push('background-size: 100% 100%');
+        parts.push('background-repeat: no-repeat');
+    }
     if (padding)
         parts.push(`padding: ${padding}`);
     return `${parts.join('; ')};`;

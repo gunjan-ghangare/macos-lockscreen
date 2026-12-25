@@ -4,8 +4,8 @@
  */
 
 export const BLUR_DOWNSCALE = 4;
-export const BLUR_RADIUS = 3;
-export const BLUR_PASSES = 3;
+export const BLUR_RADIUS = 5;
+export const BLUR_PASSES = 4;
 
 function clampByte(value) {
     return Math.max(0, Math.min(255, Math.round(value)));
@@ -202,6 +202,61 @@ export function buildFrostedWallpaper(source, {
         screenWidth: Math.max(1, Math.round(Number(screenWidth) || fitted.width)),
         screenHeight: Math.max(1, Math.round(Number(screenHeight) || fitted.height)),
     };
+}
+
+function roundedAlpha(x, y, width, height, radius) {
+    const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+    const cx = Math.min(Math.max(x + 0.5, r), width - r);
+    const cy = Math.min(Math.max(y + 0.5, r), height - r);
+    const dist = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+    if (dist <= r - 0.6)
+        return 255;
+    if (dist >= r + 0.6)
+        return 0;
+    return Math.round(255 * (r + 0.6 - dist));
+}
+
+export function bakeFrostedCard({
+    frost,
+    screenWidth,
+    screenHeight,
+    rect,
+    radius = 26,
+    tint = {r: 18, g: 22, b: 28, a: 0.55},
+} = {}) {
+    const cardW = Math.max(1, Math.round(rect?.width || 1));
+    const cardH = Math.max(1, Math.round(rect?.height || 1));
+    const out = new Uint8Array(cardW * cardH * 4);
+    const frostW = Math.max(1, frost?.width || 1);
+    const frostH = Math.max(1, frost?.height || 1);
+    const screenW = Math.max(1, Number(screenWidth) || frostW);
+    const screenH = Math.max(1, Number(screenHeight) || frostH);
+    const originX = Number(rect?.x) || 0;
+    const originY = Number(rect?.y) || 0;
+    const tintA = Math.max(0, Math.min(1, Number(tint.a) || 0));
+
+    for (let y = 0; y < cardH; y++) {
+        for (let x = 0; x < cardW; x++) {
+            const sx = ((originX + x + 0.5) / screenW) * frostW;
+            const sy = ((originY + y + 0.5) / screenH) * frostH;
+            const pixel = readRgbaPixel(
+                frost.buffer,
+                frostW,
+                frostH,
+                frost.stride || frostW * 4,
+                sx,
+                sy,
+                frost.format || 'rgba'
+            );
+            const i = (y * cardW + x) * 4;
+            out[i] = clampByte(pixel[0] * (1 - tintA) + (tint.r ?? 18) * tintA);
+            out[i + 1] = clampByte(pixel[1] * (1 - tintA) + (tint.g ?? 22) * tintA);
+            out[i + 2] = clampByte(pixel[2] * (1 - tintA) + (tint.b ?? 28) * tintA);
+            out[i + 3] = roundedAlpha(x, y, cardW, cardH, radius);
+        }
+    }
+
+    return {buffer: out, width: cardW, height: cardH, stride: cardW * 4, format: 'rgba'};
 }
 
 export function frostBlurChangesSharpPixels(before, after) {
