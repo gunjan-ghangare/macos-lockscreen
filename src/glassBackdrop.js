@@ -16,7 +16,7 @@ function cachePath(name, rect) {
     return GLib.build_filenamev([
         GLib.get_user_cache_dir(),
         'macos-lockscreen',
-        `card-v2-${name}-${Math.round(rect.x)}-${Math.round(rect.y)}-${Math.round(rect.width)}x${Math.round(rect.height)}.png`,
+        `card-v3-${name}-${Math.round(rect.x)}-${Math.round(rect.y)}-${Math.round(rect.width)}x${Math.round(rect.height)}.png`,
     ]);
 }
 
@@ -30,12 +30,12 @@ function writePng(path, pixels) {
 function parseTint(css) {
     const match = String(css ?? '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?/);
     if (!match)
-        return {r: 12, g: 18, b: 16, a: 0.22};
+        return {r: 255, g: 255, b: 255, a: 0.17};
     return {
         r: Number(match[1]),
         g: Number(match[2]),
         b: Number(match[3]),
-        a: Math.max(0.08, Math.min(0.28, Number(match[4] ?? 0.22))),
+        a: Math.max(0.14, Math.min(0.20, Number(match[4] ?? 0.17))),
     };
 }
 
