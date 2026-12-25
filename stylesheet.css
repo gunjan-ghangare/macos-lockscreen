@@ -1,6 +1,7 @@
 /* macos-lockscreen@gunjan-ghangare
- * Flat translucency only. St CSS uses a single font-family and numeric lengths.
- * No multi-pixel shadows: St software-rasterizes large blurs on Intel GPUs.
+ * Liquid Glass lock screen surfaces. St CSS uses a single font-family and
+ * numeric lengths. Glass is a static vertical sheen, specular rim, and a
+ * modest shadow. No live backdrop blur.
  */
 
 .unlock-dialog.macos-lockscreen-dialog .unlock-dialog-clock {
@@ -49,6 +50,17 @@
 
 .macos-lockscreen-user-block {
   spacing: 8px;
+  padding: 10px 16px 12px 16px;
+  background-color: rgba(18, 22, 30, 0.28);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.26);
+  background-gradient-end: rgba(16, 20, 28, 0.34);
+  border-top: 1px solid rgba(255, 255, 255, 0.68);
+  border-left: 1px solid rgba(255, 255, 255, 0.40);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 26px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
 }
 
 .macos-lockscreen-avatar-bin {
@@ -147,17 +159,23 @@
 }
 
 .macos-lockscreen-password-pill {
-  background-color: rgba(255, 255, 255, 0.20);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background-color: rgba(18, 22, 30, 0.30);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.30);
+  background-gradient-end: rgba(16, 20, 28, 0.36);
+  border-top: 1px solid rgba(255, 255, 255, 0.72);
+  border-left: 1px solid rgba(255, 255, 255, 0.42);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
   border-radius: 999px;
-  padding: 3px 4px 3px 14px;
+  padding: 4px 5px 4px 16px;
   margin: 0px;
   width: 220px;
   min-width: 210px;
   max-width: 230px;
-  min-height: 32px;
+  min-height: 34px;
   spacing: 6px;
-  box-shadow: none;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
 }
 
 .macos-lockscreen-password-entry {
@@ -268,11 +286,17 @@
   spacing: 6px;
   min-width: 236px;
   max-width: 268px;
-  padding: 12px 14px;
-  background-color: rgba(12, 18, 28, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 22px;
-  box-shadow: none;
+  padding: 14px 16px;
+  background-color: rgba(18, 22, 30, 0.28);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.26);
+  background-gradient-end: rgba(16, 20, 28, 0.36);
+  border-top: 1px solid rgba(255, 255, 255, 0.70);
+  border-left: 1px solid rgba(255, 255, 255, 0.42);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 26px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
 }
 
 .macos-lockscreen-weather-unavailable {
@@ -347,11 +371,17 @@
   spacing: 8px;
   min-width: 236px;
   max-width: 268px;
-  padding: 12px 14px 12px 14px;
-  background-color: rgba(12, 18, 28, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 22px;
-  box-shadow: none;
+  padding: 14px 16px 14px 16px;
+  background-color: rgba(18, 22, 30, 0.28);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.26);
+  background-gradient-end: rgba(16, 20, 28, 0.36);
+  border-top: 1px solid rgba(255, 255, 255, 0.70);
+  border-left: 1px solid rgba(255, 255, 255, 0.42);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 26px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
 }
 
 .macos-lockscreen-system-header {
@@ -403,20 +433,30 @@
   spacing: 12px;
   min-width: 368px;
   max-width: 420px;
-  padding: 12px;
-  background-color: rgba(12, 18, 28, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 22px;
-  box-shadow: none;
+  padding: 14px;
+  background-color: rgba(18, 22, 30, 0.30);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.26);
+  background-gradient-end: rgba(16, 20, 28, 0.38);
+  border-top: 1px solid rgba(255, 255, 255, 0.70);
+  border-left: 1px solid rgba(255, 255, 255, 0.42);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 26px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
 }
 
 .macos-lockscreen-album-art {
   width: 104px;
   height: 104px;
-  border-radius: 16px;
+  border-radius: 20px;
   background-color: rgba(255, 255, 255, 0.14);
   background-repeat: no-repeat;
   background-size: cover;
+  border-top: 1px solid rgba(255, 255, 255, 0.42);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .macos-lockscreen-album-art-fallback {
@@ -464,6 +504,13 @@
   height: 26px;
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.16);
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.28);
+  background-gradient-end: rgba(255, 255, 255, 0.10);
+  border-top: 1px solid rgba(255, 255, 255, 0.46);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: #ffffff;
   padding: 4px;
   box-shadow: none;
@@ -523,19 +570,35 @@
 
 .macos-lockscreen-frost-light.macos-lockscreen-weather,
 .macos-lockscreen-frost-light.macos-lockscreen-system,
-.macos-lockscreen-frost-light.macos-lockscreen-now-playing {
-  background-color: rgba(246, 247, 250, 0.74);
-  border: 1px solid rgba(18, 22, 28, 0.18);
+.macos-lockscreen-frost-light.macos-lockscreen-now-playing,
+.macos-lockscreen-frost-light.macos-lockscreen-user-block,
+.macos-lockscreen-frost-light.macos-lockscreen-password-pill {
+  background-color: rgba(255, 255, 255, 0.48);
+  background-gradient-start: rgba(255, 255, 255, 0.72);
+  background-gradient-end: rgba(236, 240, 246, 0.42);
+  border-top: 1px solid rgba(255, 255, 255, 0.94);
+  border-left: 1px solid rgba(255, 255, 255, 0.72);
+  border-right: 1px solid rgba(255, 255, 255, 0.40);
+  border-bottom: 1px solid rgba(24, 28, 36, 0.16);
+  box-shadow: 0 8px 16px rgba(18, 22, 30, 0.16);
 }
 
 .macos-lockscreen-frost-strong.macos-lockscreen-weather,
 .macos-lockscreen-frost-strong.macos-lockscreen-system,
-.macos-lockscreen-frost-strong.macos-lockscreen-now-playing {
-  background-color: rgba(10, 14, 22, 0.78);
+.macos-lockscreen-frost-strong.macos-lockscreen-now-playing,
+.macos-lockscreen-frost-strong.macos-lockscreen-user-block,
+.macos-lockscreen-frost-strong.macos-lockscreen-password-pill {
+  background-color: rgba(16, 20, 28, 0.46);
+  background-gradient-start: rgba(255, 255, 255, 0.34);
+  background-gradient-end: rgba(12, 16, 24, 0.52);
 }
 
 .macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-weather,
 .macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-system,
-.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-now-playing {
-  background-color: rgba(248, 249, 252, 0.82);
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-now-playing,
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-user-block,
+.macos-lockscreen-frost-light.macos-lockscreen-frost-strong.macos-lockscreen-password-pill {
+  background-color: rgba(255, 255, 255, 0.58);
+  background-gradient-start: rgba(255, 255, 255, 0.82);
+  background-gradient-end: rgba(232, 236, 242, 0.50);
 }

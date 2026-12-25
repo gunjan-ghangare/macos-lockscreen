@@ -19,6 +19,8 @@ import {
     sampleRegion,
     solidColorGrid,
     widgetSurfaceStyle,
+    glassGradientCss,
+    glassBorderSides,
 } from '../src/adaptiveTheme.js';
 
 function rgbaBuffer(width, height, fill) {
@@ -133,7 +135,15 @@ test('samples a downscaled grid and chooses readable frost themes', () => {
     assert.equal(busyTheme.busy, true);
     assert.equal(busyTheme.frost, FROST_DARK);
     assert.equal(busyTheme.strength, STRENGTH_STRONG);
-    assert.match(widgetSurfaceStyle(busyTheme), /background-color:/);
+    const glass = widgetSurfaceStyle(busyTheme);
+    assert.match(glass, /background-color:/);
+    assert.match(glass, /background-gradient-start:/);
+    assert.match(glass, /background-gradient-end:/);
+    assert.match(glass, /border-top: 1px solid rgba\(255, 255, 255/);
+    assert.match(glass, /border-radius: 26px/);
+    assert.match(glass, /box-shadow: 0 8px 16px/);
+    assert.ok(glassGradientCss(busyTheme).start);
+    assert.ok(glassBorderSides(busyTheme).top);
 
     const solid = sampleRegion(solidColorGrid('#ffffff'), null);
     assert.ok(solid.luminance > 0.9);

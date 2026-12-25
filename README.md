@@ -4,7 +4,7 @@ GNOME Shell 51 extension (`macos-lockscreen@gunjan-ghangare`) that restyles the 
 
 Homepage: [https://github.com/gunjan-ghangare/macos-lockscreen](https://github.com/gunjan-ghangare/macos-lockscreen)
 
-The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a translucent capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: flat translucency only, with no live backdrop blur.
+The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a Liquid Glass capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: static glass sheen and a modest shadow, with no live backdrop blur.
 
 ## Features
 
@@ -18,7 +18,7 @@ The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and 
   - Weather card with cached Open-Meteo readings
   - System stats card with load, battery, RAM, uptime, and network status
   - Now Playing card with MPRIS album cover art, clickable seek bar, Previous / Play/Pause / Next, and Shuffle / Repeat when the player supports them
-  - Adaptive frost and text contrast sampled once from the wallpaper so widgets stay readable on dark, light, or busy backgrounds
+  - Liquid Glass cards with a luminous sheen, specular rim, and adaptive tint sampled once from the wallpaper so widgets stay readable on dark, light, or busy backgrounds
 - Idle MPRIS players such as `kdeconnect.mpris_*` with no real track title stay hidden
 - Per-widget toggles, position presets (`bottom-left`, `center`, `right-side`, and others), and X/Y offsets
 - Lock screen notifications hidden by default, toggled with `Ctrl+N`
@@ -26,7 +26,7 @@ The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and 
 - Lower-center user block with AccountsService avatar or a monogram fallback
 - Optional orange logged-in checkmark badge
 - Idle helper text: `Click or start typing to unlock`
-- Capsule password pill with flat translucency, inline submit button, and Caps Lock indicator
+- Liquid Glass capsule password pill with inline submit button and Caps Lock indicator
 - `Esc` returns to the idle lock screen
 - Wrong-password damped horizontal shake
 - Switch User / multi-user support preserved
@@ -111,7 +111,7 @@ Available settings:
 - Adapt widgets to the wallpaper
 - Custom lock screen wallpaper: enable it, choose a PNG/JPEG/WebP/BMP/GIF image, set Cover or Contain, adjust darkening, or Clear to restore the default background
 - Lock Screen Widgets: enable Weather, System, and Now Playing independently; set the city (default Nagpur) and °C/°F; show or hide playback buttons; choose each widget's position preset and X/Y offsets; and hide notifications until `Ctrl+N`
-- Adaptive widget theme: sample the wallpaper once per load or change, then switch widget frost, borders, and text between high-contrast dark and light treatments. Sampling uses a downscaled buffer and does not run per frame.
+- Adaptive widget theme: sample the wallpaper once per load or change, then tune Liquid Glass tint, specular rim, and text contrast. Sampling uses a downscaled buffer and does not run per frame.
 
 Default widget placement is Weather at bottom left, System in the center, and Now Playing stacked below System.
 

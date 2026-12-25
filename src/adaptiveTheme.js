@@ -425,41 +425,93 @@ export function fallbackContrastTheme({surface = true} = {}) {
     return chooseContrastTheme(FALLBACK_REGION_STATS, {surface});
 }
 
+export const GLASS_RADIUS = 26;
+
 function frostAlpha(theme) {
+    if (theme.frost === FROST_LIGHT) {
+        if (theme.strength === STRENGTH_STRONG)
+            return 0.58;
+        if (theme.strength === STRENGTH_MEDIUM)
+            return 0.48;
+        return 0.38;
+    }
+
     if (theme.strength === STRENGTH_STRONG)
-        return theme.frost === FROST_LIGHT ? 0.78 : 0.76;
+        return 0.46;
     if (theme.strength === STRENGTH_MEDIUM)
-        return theme.frost === FROST_LIGHT ? 0.68 : 0.62;
-    return theme.frost === FROST_LIGHT ? 0.52 : 0.46;
+        return 0.34;
+    return 0.24;
 }
 
 function mixChannel(base, tint, amount) {
     return Math.round(base * (1 - amount) + tint * amount);
 }
 
-export function cardBackgroundCss(theme) {
+function glassStops(theme) {
     const alpha = frostAlpha(theme);
     if (theme.frost === FROST_LIGHT) {
-        const r = mixChannel(246, theme.tint.r, 0.12);
-        const g = mixChannel(247, theme.tint.g, 0.12);
-        const b = mixChannel(250, theme.tint.b, 0.12);
-        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        const r = mixChannel(255, theme.tint.r, 0.08);
+        const g = mixChannel(255, theme.tint.g, 0.08);
+        const b = mixChannel(255, theme.tint.b, 0.08);
+        return {
+            fill: `rgba(${r}, ${g}, ${b}, ${alpha})`,
+            start: `rgba(255, 255, 255, ${Math.min(0.82, alpha + 0.18)})`,
+            end: `rgba(${mixChannel(232, theme.tint.r, 0.10)}, ${mixChannel(236, theme.tint.g, 0.10)}, ${mixChannel(242, theme.tint.b, 0.10)}, ${Math.max(0.28, alpha - 0.08)})`,
+        };
     }
 
-    const r = mixChannel(12, theme.tint.r, 0.22);
-    const g = mixChannel(16, theme.tint.g, 0.22);
-    const b = mixChannel(24, theme.tint.b, 0.22);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    const r = mixChannel(255, theme.tint.r, 0.18);
+    const g = mixChannel(255, theme.tint.g, 0.18);
+    const b = mixChannel(255, theme.tint.b, 0.18);
+    const deepR = mixChannel(16, theme.tint.r, 0.28);
+    const deepG = mixChannel(20, theme.tint.g, 0.28);
+    const deepB = mixChannel(28, theme.tint.b, 0.28);
+    return {
+        fill: `rgba(${deepR}, ${deepG}, ${deepB}, ${alpha})`,
+        start: `rgba(${r}, ${g}, ${b}, ${Math.min(0.42, alpha + 0.08)})`,
+        end: `rgba(${deepR}, ${deepG}, ${deepB}, ${Math.min(0.62, alpha + 0.10)})`,
+    };
+}
+
+export function cardBackgroundCss(theme) {
+    return glassStops(theme).fill;
+}
+
+export function glassGradientCss(theme) {
+    const stops = glassStops(theme);
+    return {
+        start: stops.start,
+        end: stops.end,
+    };
 }
 
 export function cardBorderCss(theme) {
+    return glassBorderSides(theme).top;
+}
+
+export function glassBorderSides(theme) {
+    if (theme.frost === FROST_LIGHT) {
+        return {
+            top: 'rgba(255, 255, 255, 0.94)',
+            left: 'rgba(255, 255, 255, 0.72)',
+            right: 'rgba(255, 255, 255, 0.40)',
+            bottom: 'rgba(24, 28, 36, 0.16)',
+        };
+    }
+
+    const strong = theme.strength === STRENGTH_STRONG;
+    return {
+        top: strong ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 255, 255, 0.68)',
+        left: strong ? 'rgba(255, 255, 255, 0.52)' : 'rgba(255, 255, 255, 0.40)',
+        right: 'rgba(255, 255, 255, 0.18)',
+        bottom: 'rgba(255, 255, 255, 0.10)',
+    };
+}
+
+export function glassShadowCss(theme) {
     if (theme.frost === FROST_LIGHT)
-        return theme.strength === STRENGTH_STRONG
-            ? 'rgba(18, 22, 28, 0.28)'
-            : 'rgba(18, 22, 28, 0.18)';
-    return theme.strength === STRENGTH_STRONG
-        ? 'rgba(255, 255, 255, 0.28)'
-        : 'rgba(255, 255, 255, 0.16)';
+        return '0 8px 16px rgba(18, 22, 30, 0.16)';
+    return '0 8px 16px rgba(0, 0, 0, 0.26)';
 }
 
 export function inkColorCss(theme, emphasis = 'primary') {
@@ -480,20 +532,26 @@ export function inkColorCss(theme, emphasis = 'primary') {
 
 export function scrimBackgroundCss(theme) {
     if (!theme.surface && theme.ink === INK_DARK && !theme.busy)
-        return 'rgba(255, 255, 255, 0.28)';
+        return cardBackgroundCss({...theme, surface: true, frost: FROST_LIGHT});
     if (theme.busy || theme.strength !== STRENGTH_SOFT)
-        return theme.ink === INK_DARK
-            ? 'rgba(255, 255, 255, 0.34)'
-            : 'rgba(8, 12, 18, 0.42)';
+        return cardBackgroundCss(theme.surface ? theme : {...theme, surface: true});
     return 'transparent';
 }
 
-export function widgetSurfaceStyle(theme, {radius = 22, padding = ''} = {}) {
+export function widgetSurfaceStyle(theme, {radius = GLASS_RADIUS, padding = ''} = {}) {
+    const gradient = glassGradientCss(theme);
+    const border = glassBorderSides(theme);
     const parts = [
         `background-color: ${cardBackgroundCss(theme)}`,
-        `border: 1px solid ${cardBorderCss(theme)}`,
+        'background-gradient-direction: vertical',
+        `background-gradient-start: ${gradient.start}`,
+        `background-gradient-end: ${gradient.end}`,
+        `border-top: 1px solid ${border.top}`,
+        `border-right: 1px solid ${border.right}`,
+        `border-bottom: 1px solid ${border.bottom}`,
+        `border-left: 1px solid ${border.left}`,
         `border-radius: ${radius}px`,
-        'box-shadow: none',
+        `box-shadow: ${glassShadowCss(theme)}`,
     ];
     if (padding)
         parts.push(`padding: ${padding}`);
