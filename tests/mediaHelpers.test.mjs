@@ -10,12 +10,18 @@ import {
     imageExtensionFromMime,
     formatMediaTime,
     isMprisBusName,
+    clickFraction,
+    listUsablePlayers,
+    loopIconName,
+    nextLoopStatus,
+    nextPlayerBusName,
     nowPlayingLabels,
     parseDataImageUri,
     parseMprisMetadata,
     pickActivePlayer,
     playbackIconName,
     playbackProgress,
+    seekPositionFromFraction,
     shouldReloadAlbumArt,
     shouldShowNowPlaying,
 } from '../src/mediaHelpers.js';
@@ -193,7 +199,44 @@ test('ignores idle KDE Connect players and never shows raw MPRIS instance names'
         'xesam:title': 'Die On This Hill',
         'xesam:album': 'Album',
         'mpris:length': 217_000_000,
+        'mpris:trackid': '/org/mpris/MediaPlayer2/Track/1',
     }).album, 'Album');
+    assert.equal(parseMprisMetadata({
+        'mpris:trackid': '/org/mpris/MediaPlayer2/Track/1',
+    }).trackId, '/org/mpris/MediaPlayer2/Track/1');
+});
+
+test('seeks from progress clicks and cycles loop, shuffle-ready players', () => {
+    assert.equal(clickFraction(98, 196), 0.5);
+    assert.equal(seekPositionFromFraction(0.5, 200_000_000), 100_000_000);
+    assert.equal(nextLoopStatus('None'), 'Playlist');
+    assert.equal(nextLoopStatus('Playlist'), 'Track');
+    assert.equal(nextLoopStatus('Track'), 'None');
+    assert.equal(loopIconName('Track'), 'media-playlist-repeat-song-symbolic');
+
+    const spotify = {
+        busName: 'org.mpris.MediaPlayer2.spotify',
+        playbackStatus: 'Playing',
+        identity: 'Spotify',
+        metadata: {'xesam:title': 'Nightcall'},
+        canSeek: true,
+        canShuffle: true,
+        shuffle: true,
+        canLoop: true,
+        loopStatus: 'Playlist',
+    };
+    const vlc = {
+        busName: 'org.mpris.MediaPlayer2.vlc',
+        playbackStatus: 'Paused',
+        identity: 'VLC',
+        metadata: {'xesam:title': 'Paused Track'},
+    };
+    assert.equal(listUsablePlayers([spotify, vlc]).length, 2);
+    assert.equal(pickActivePlayer([spotify, vlc], vlc.busName).busName, vlc.busName);
+    assert.equal(nextPlayerBusName([spotify, vlc], spotify.busName), vlc.busName);
+    assert.equal(nowPlayingLabels(spotify).canSeek, true);
+    assert.equal(nowPlayingLabels(spotify).shuffle, true);
+    assert.equal(nowPlayingLabels(spotify).loopStatus, 'Playlist');
 });
 
 test('places every widget preset on screen and clamps offsets', () => {

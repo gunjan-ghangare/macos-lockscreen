@@ -72,7 +72,7 @@ class MacOSStackLayout extends Clutter.LayoutManager {
 
 export const MacOSUnlockLayout = GObject.registerClass(
 class MacOSUnlockLayout extends Clutter.LayoutManager {
-    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgets, settings) {
+    _init(dialog, clockBlock, userBlock, idleHint, escHint, widgets, settings, onAllocated = null) {
         super._init();
 
         this._dialog = dialog;
@@ -82,6 +82,7 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
         this._escHint = escHint;
         this._widgets = widgets;
         this._settings = settings;
+        this._onAllocated = onAllocated;
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
@@ -205,6 +206,12 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
             bottomButtons.allocate(actorBox);
         } else if (bottomButtons) {
             this._allocateHidden(bottomButtons, actorBox);
+        }
+
+        try {
+            this._onAllocated?.();
+        } catch {
+            // Theme updates must never break lock screen layout.
         }
     }
 

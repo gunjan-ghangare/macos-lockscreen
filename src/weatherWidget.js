@@ -9,6 +9,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
+import {inkColorCss} from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {createHttpSession, fetchJson} from './httpClient.js';
 import {
@@ -62,7 +63,7 @@ function makeDetail(iconName, caption) {
     text.add_child(valueLabel);
     row.add_child(icon);
     row.add_child(text);
-    return {row, captionLabel, valueLabel};
+    return {row, icon, captionLabel, valueLabel};
 }
 
 export const MacOSWeatherWidget = GObject.registerClass(
@@ -78,6 +79,7 @@ class MacOSWeatherWidget extends St.BoxLayout {
         });
 
         this._settings = settings;
+        this._theme = null;
         this._session = createHttpSession();
         this._cancellable = new Gio.Cancellable();
         this._timeoutId = 0;
@@ -182,6 +184,41 @@ class MacOSWeatherWidget extends St.BoxLayout {
 
         this.syncSettings();
         this._scheduleRefresh();
+    }
+
+    applyContrast(theme) {
+        this._theme = theme ?? null;
+        const iconColor = theme ? inkColorCss(theme, 'secondary') : 'rgba(255, 255, 255, 0.92)';
+        const primary = theme ? inkColorCss(theme, 'primary') : '#ffffff';
+        const muted = theme ? inkColorCss(theme, 'muted') : 'rgba(255, 255, 255, 0.78)';
+        for (const icon of [
+            this._pinIcon,
+            this._icon,
+            this._feels.icon,
+            this._humidity.icon,
+            this._wind.icon,
+            this._uv.icon,
+            this._cloud.icon,
+            this._sixth.icon,
+            this._sunrise.icon,
+            this._sunset.icon,
+        ]) {
+            if (icon)
+                icon.style = `color: ${iconColor};`;
+        }
+        this._tempLabel.style = `color: ${primary};`;
+        this._cityLabel.style = `color: ${muted};`;
+        this._conditionLabel.style = `color: ${muted};`;
+        this._minLabel.style = `color: ${muted};`;
+        this._maxLabel.style = `color: ${muted};`;
+        for (const detail of [this._feels, this._humidity, this._wind, this._uv, this._cloud, this._sixth, this._sunrise, this._sunset]) {
+            detail.captionLabel.style = `color: ${muted};`;
+            detail.valueLabel.style = `color: ${primary};`;
+        }
+        const track = theme?.ink === 'dark' ? 'rgba(20, 24, 32, 0.22)' : 'rgba(255, 255, 255, 0.22)';
+        const fill = theme?.ink === 'dark' ? 'rgba(20, 24, 32, 0.82)' : 'rgba(255, 255, 255, 0.88)';
+        this._rangeTrack.style = `background-color: ${track};`;
+        this._rangeFill.style = `background-color: ${fill};`;
     }
 
     syncSettings() {

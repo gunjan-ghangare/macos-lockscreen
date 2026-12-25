@@ -13,6 +13,7 @@ import {
     BADGE_SIZE,
     SETTINGS_KEYS,
 } from './constants.js';
+import {inkColorCss} from './adaptiveTheme.js';
 
 function initialsFromName(name) {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
@@ -43,6 +44,7 @@ class MacOSUserBlock extends St.BoxLayout {
         this._settings = settings;
         this._onActivate = onActivate;
         this._promptVisible = false;
+        this._theme = null;
 
         this._userManager = AccountsService.UserManager.get_default();
         this._user = this._userManager.get_user(GLib.get_user_name());
@@ -133,6 +135,13 @@ class MacOSUserBlock extends St.BoxLayout {
     syncSettings() {
         this._syncBadge();
         this._syncUser();
+    }
+
+    applyContrast(theme) {
+        this._theme = theme ?? null;
+        const nameColor = theme ? inkColorCss(theme, 'primary') : '#ffffff';
+        this._nameLabel.style = `color: ${nameColor};`;
+        this._monogram.style = `color: ${theme?.ink === 'dark' ? '#1c1c1e' : '#ffffff'};`;
     }
 
     _activate() {

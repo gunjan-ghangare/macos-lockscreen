@@ -46,6 +46,10 @@ export class MacOSLockWidgets {
         }
     }
 
+    setMediaPointerHandler(handler) {
+        this.nowPlaying?.setMediaPointerHandler?.(handler);
+    }
+
     setActive(active) {
         try {
             this.system?.setActive(active);

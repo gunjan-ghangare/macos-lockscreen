@@ -16,6 +16,34 @@ export class PanelStyler {
         this._centerVisible = true;
         this._rightVisible = true;
         this._applied = false;
+        this._ink = '#ffffff';
+    }
+
+    setInk(color) {
+        this._ink = color || '#ffffff';
+        if (this._applied)
+            this._applyInk();
+    }
+
+    _applyInk() {
+        const panel = Main.panel;
+        if (!panel)
+            return;
+
+        const ink = this._ink;
+        try {
+            panel.style = `color: ${ink};`;
+        } catch {
+            // Panel may already be destroyed.
+        }
+
+        for (const button of panel._rightBox?.get_children?.() ?? []) {
+            try {
+                button.style = `color: ${ink};`;
+            } catch {
+                // Status button may already be destroyed.
+            }
+        }
     }
 
     enable() {
@@ -82,6 +110,7 @@ export class PanelStyler {
             }
         }
 
+        this._applyInk();
         this._applied = true;
     }
 
@@ -91,6 +120,13 @@ export class PanelStyler {
             return;
 
         panel.remove_style_class_name(PANEL_LOCK_CLASS);
+        try {
+            panel.style = null;
+            for (const button of panel._rightBox?.get_children?.() ?? [])
+                button.style = null;
+        } catch {
+            // Panel may already be destroyed.
+        }
 
         if (this._leftVisible)
             panel._leftBox?.show();
