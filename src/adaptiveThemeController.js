@@ -16,6 +16,7 @@ import {
     chooseContrastTheme,
     themeClassNames,
     widgetSurfaceStyle,
+    GLASS_RADIUS,
 } from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {
@@ -182,7 +183,7 @@ export class AdaptiveThemeController {
 
         this._applyClock(actors.clock, themeFor(rects.clock, false));
         this._applyWeather(actors.weather, themeFor(rects.weather, true));
-        this._applyCard(actors.system, themeFor(rects.system, true), 22);
+        this._applyCard(actors.system, themeFor(rects.system, true), GLASS_RADIUS);
         this._applyNowPlaying(actors.nowPlaying, themeFor(rects.nowPlaying, true));
         this._applyUser(actors, themeFor(rects.user ?? rects.hint, false));
         this._panelTheme = themeFor(rects.panel, false);
@@ -207,14 +208,14 @@ export class AdaptiveThemeController {
         const scrim = scrimBackgroundCss(theme);
         clock.style = scrim === 'transparent'
             ? ''
-            : `background-color: ${scrim}; border-radius: 28px; padding: 8px 18px;`;
+            : widgetSurfaceStyle(theme, {radius: 28, padding: '10px 20px'});
     }
 
     _applyWeather(weather, theme) {
         if (!weather)
             return;
         setStyleClasses(weather, theme);
-        weather.style = widgetSurfaceStyle(theme, {radius: 22, padding: '12px 14px'});
+        weather.style = widgetSurfaceStyle(theme, {radius: GLASS_RADIUS, padding: '14px 16px'});
         weather.applyContrast?.(theme);
     }
 
@@ -230,18 +231,18 @@ export class AdaptiveThemeController {
         if (!card)
             return;
         setStyleClasses(card, theme);
-        card.style = widgetSurfaceStyle(theme, {radius: 22});
+        card.style = widgetSurfaceStyle(theme, {radius: GLASS_RADIUS, padding: '14px'});
         card.applyContrast?.(theme);
     }
 
     _applyUser(actors, theme) {
-        const scrim = scrimBackgroundCss(theme);
         if (actors.userBlock) {
             setStyleClasses(actors.userBlock, theme);
             actors.userBlock.applyContrast?.(theme);
-            actors.userBlock.style = scrim === 'transparent'
-                ? ''
-                : `background-color: ${scrim}; border-radius: 22px; padding: 8px 14px;`;
+            actors.userBlock.style = widgetSurfaceStyle(theme, {
+                radius: GLASS_RADIUS,
+                padding: '10px 16px 12px 16px',
+            });
         }
 
         for (const hint of [actors.idleHint, actors.escHint]) {
@@ -269,9 +270,9 @@ export class AdaptiveThemeController {
         setStyleClasses(entryArea, theme);
         entryArea.style = [
             widgetSurfaceStyle(theme, {radius: 999}),
-            'padding: 3px 4px 3px 14px',
+            'padding: 4px 5px 4px 16px',
             'width: 220px',
-            'min-height: 32px',
+            'min-height: 34px',
         ].join('; ');
 
         const entry = prompt._passwordEntry ?? prompt._entry;
