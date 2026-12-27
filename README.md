@@ -6,6 +6,12 @@ Homepage: [https://github.com/gunjan-ghangare/macos-lockscreen](https://github.c
 
 The lock screen keeps the wallpaper crisp, shows a large macOS-style clock, and reveals a Liquid Glass capsule password field only after you click the user block or start typing. Rendering stays lightweight and GPU-friendly on Wayland: the wallpaper is frosted once per load, then each glass card shows that static blurred plate with no live backdrop blur.
 
+## Preview
+
+![macOS Lock Screen preview](assets/preview.png)
+
+Liquid Glass Weather, System, and Now Playing cards sit over a crisp wallpaper, with a frosted capsule password prompt.
+
 ## Features
 
 - GNOME Shell 51 support, including Wayland lock screens
