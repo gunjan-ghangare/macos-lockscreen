@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
+import {enumerateChildNames, isIoCancelled, loadFileText} from './asyncIo.js';
 import {inkColorCss, textShadowCss} from './adaptiveTheme.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {
@@ -22,27 +23,22 @@ import {
     systemDisplayState,
 } from './systemSettings.js';
 
-function readText(path) {
-    try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        if (!ok || !contents)
-            return '';
-        return new TextDecoder().decode(contents);
-    } catch {
-        return '';
-    }
+async function readText(path, cancellable) {
+    return loadFileText(path, cancellable);
 }
 
-function readBatteryPercent() {
+async function readBatteryPercent(cancellable) {
     for (const name of ['BAT0', 'BAT1', 'BAT2', 'BATT']) {
-        const capacity = parseBatteryCapacity(readText(`/sys/class/power_supply/${name}/capacity`));
+        const capacity = parseBatteryCapacity(
+            await readText(`/sys/class/power_supply/${name}/capacity`, cancellable)
+        );
         if (capacity !== null)
             return capacity;
     }
     return null;
 }
 
-function readNetworkConnected() {
+async function readNetworkConnected(cancellable) {
     try {
         const monitor = Gio.NetworkMonitor.get_default();
         if (monitor)
@@ -53,17 +49,14 @@ function readNetworkConnected() {
 
     const states = [];
     try {
-        const dir = Gio.File.new_for_path('/sys/class/net');
-        const enumerator = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-        let info = enumerator.next_file(null);
-        while (info) {
-            const name = info.get_name();
+        const names = await enumerateChildNames('/sys/class/net', cancellable);
+        for (const name of names) {
             if (name && name !== 'lo')
-                states.push(readText(`/sys/class/net/${name}/operstate`).trim());
-            info = enumerator.next_file(null);
+                states.push((await readText(`/sys/class/net/${name}/operstate`, cancellable)).trim());
         }
-        enumerator.close(null);
-    } catch {
+    } catch (e) {
+        if (isIoCancelled(e))
+            return false;
         return false;
     }
     return anyInterfaceOnline(states);
@@ -110,7 +103,10 @@ class MacOSSystemWidget extends St.BoxLayout {
         this._timeoutId = 0;
         this._destroyed = false;
         this._active = false;
+        this._refreshing = false;
+        this._pendingRefresh = false;
         this._upowerProxy = null;
+        this._cancellable = new Gio.Cancellable();
 
         this._header = new St.Label({
             style_class: 'macos-lockscreen-system-header',
@@ -207,21 +203,31 @@ class MacOSSystemWidget extends St.BoxLayout {
 
     _connectUpower() {
         try {
-            this._upowerProxy = Gio.DBusProxy.new_for_bus_sync(
+            Gio.DBusProxy.new_for_bus(
                 Gio.BusType.SYSTEM,
                 Gio.DBusProxyFlags.NONE,
                 null,
                 'org.freedesktop.UPower',
                 '/org/freedesktop/UPower/devices/DisplayDevice',
                 'org.freedesktop.UPower.Device',
-                null
+                this._cancellable,
+                (_source, result) => {
+                    if (this._destroyed)
+                        return;
+                    try {
+                        this._upowerProxy = Gio.DBusProxy.new_for_bus_finish(result);
+                    } catch (e) {
+                        if (!isIoCancelled(e))
+                            this._upowerProxy = null;
+                    }
+                }
             );
         } catch {
             this._upowerProxy = null;
         }
     }
 
-    _readBatteryPercent() {
+    _readUpowerBatteryPercent() {
         try {
             const value = this._upowerProxy?.get_cached_property('Percentage');
             const unpacked = value?.deep_unpack?.() ?? value;
@@ -231,30 +237,56 @@ class MacOSSystemWidget extends St.BoxLayout {
             // Fall back to sysfs.
         }
 
-        return readBatteryPercent();
+        return null;
     }
 
-    _refreshStats() {
+    async _refreshStats() {
         if (this._destroyed)
             return;
+        if (this._refreshing) {
+            this._pendingRefresh = true;
+            return;
+        }
 
-        const memory = parseMeminfo(readText('/proc/meminfo'));
-        const state = systemDisplayState({
-            load: parseLoadAverage(readText('/proc/loadavg')),
-            batteryPercent: this._readBatteryPercent() ?? readBatteryPercent(),
-            usedGb: memory?.usedGb,
-            uptimeSeconds: parseUptimeSeconds(readText('/proc/uptime')),
-            networkConnected: readNetworkConnected(),
-        });
+        this._refreshing = true;
+        try {
+            const [memText, loadText, uptimeText, sysfsBattery, networkConnected] = await Promise.all([
+                readText('/proc/meminfo', this._cancellable),
+                readText('/proc/loadavg', this._cancellable),
+                readText('/proc/uptime', this._cancellable),
+                readBatteryPercent(this._cancellable),
+                readNetworkConnected(this._cancellable),
+            ]);
+            if (this._destroyed)
+                return;
 
-        this._loadLabel.text = state.loadText;
-        this._battery.label.text = state.batteryText;
-        this._ram.label.text = state.ramText;
-        this._uptime.label.text = state.uptimeText;
-        this._network.label.text = state.networkText;
-        this._network.icon.icon_name = state.networkConnected
-            ? 'network-transmit-receive-symbolic'
-            : 'network-offline-symbolic';
+            const memory = parseMeminfo(memText);
+            const state = systemDisplayState({
+                load: parseLoadAverage(loadText),
+                batteryPercent: this._readUpowerBatteryPercent() ?? sysfsBattery,
+                usedGb: memory?.usedGb,
+                uptimeSeconds: parseUptimeSeconds(uptimeText),
+                networkConnected,
+            });
+
+            this._loadLabel.text = state.loadText;
+            this._battery.label.text = state.batteryText;
+            this._ram.label.text = state.ramText;
+            this._uptime.label.text = state.uptimeText;
+            this._network.label.text = state.networkText;
+            this._network.icon.icon_name = state.networkConnected
+                ? 'network-transmit-receive-symbolic'
+                : 'network-offline-symbolic';
+        } catch (e) {
+            if (!this._destroyed && !isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: system widget refresh failed');
+        } finally {
+            this._refreshing = false;
+            if (this._pendingRefresh && !this._destroyed) {
+                this._pendingRefresh = false;
+                this._refreshStats();
+            }
+        }
     }
 
     _startTimer() {
@@ -273,7 +305,7 @@ class MacOSSystemWidget extends St.BoxLayout {
 
     _clearTimer() {
         if (this._timeoutId) {
-            GLib.source_remove(this._timeoutId);
+            GLib.Source.remove(this._timeoutId);
             this._timeoutId = 0;
         }
     }
@@ -281,7 +313,14 @@ class MacOSSystemWidget extends St.BoxLayout {
     _onDestroy() {
         this._destroyed = true;
         this._active = false;
+        this._pendingRefresh = false;
         this._clearTimer();
+        try {
+            this._cancellable?.cancel();
+        } catch {
+            // Ignore cancellation races.
+        }
+        this._cancellable = null;
         this._upowerProxy = null;
         this._settings = null;
     }

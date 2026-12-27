@@ -326,7 +326,7 @@ class MacOSWeatherWidget extends St.BoxLayout {
 
     _clearTimer() {
         if (this._timeoutId) {
-            GLib.source_remove(this._timeoutId);
+            GLib.Source.remove(this._timeoutId);
             this._timeoutId = 0;
         }
     }

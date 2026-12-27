@@ -5,6 +5,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
@@ -121,6 +122,9 @@ export class LockScreenManager {
         this._lastCtrlNTime = 0;
         this._ctrlNHandled = false;
         this._applyingNotificationVisibility = false;
+        this._ctrlNIdleId = 0;
+        this._disabled = false;
+        this._cancellable = new Gio.Cancellable();
     }
 
     getDialog() {
@@ -129,6 +133,10 @@ export class LockScreenManager {
 
     getSettings() {
         return this._settings;
+    }
+
+    getCancellable() {
+        return this._cancellable;
     }
 
     setPanelStyler(panelStyler) {
@@ -144,12 +152,21 @@ export class LockScreenManager {
     }
 
     enable() {
+        this._disabled = false;
         this._settings.connectObject('changed', () => this.refresh(), this);
         this._theme.enable();
         this.attachExistingDialog();
     }
 
     disable() {
+        this._disabled = true;
+        this._clearCtrlNIdle();
+        try {
+            this._cancellable?.cancel();
+        } catch {
+            // Ignore cancellation races.
+        }
+
         try {
             this._settings.disconnectObject(this);
         } catch {
@@ -158,8 +175,11 @@ export class LockScreenManager {
 
         this.undecorateDialog(this._dialog ?? Main.screenShield?._dialog ?? null);
         this._theme?.disable();
+        this._theme = null;
         this._panelStyler = null;
         this._authStyler.reset();
+        this._cancellable = null;
+        this._settings = null;
         this._dialog = null;
     }
 
@@ -298,7 +318,7 @@ export class LockScreenManager {
         this._userBlock?.syncSettings();
         this._widgets?.syncSettings();
         this._applyPromptChrome(this._dialog, this._dialog._adjustment?.value ?? 0);
-        applyLockScreenWallpaper(this._dialog, this._settings);
+        applyLockScreenWallpaper(this._dialog, this._settings, this._cancellable);
         this._applyNotificationVisibility(this._dialog);
         this._theme?.refresh();
         try {
@@ -385,7 +405,7 @@ export class LockScreenManager {
             throw new Error('UnlockDialog main box was not found');
 
         stripLockScreenBlur(dialog);
-        applyLockScreenWallpaper(dialog, this._settings);
+        applyLockScreenWallpaper(dialog, this._settings, this._cancellable);
 
         dialog.add_style_class_name(DIALOG_CLASS);
 
@@ -756,11 +776,26 @@ export class LockScreenManager {
         this._notificationsRevealed = toggleNotificationsRevealed(this._notificationsRevealed);
         this._applyNotificationVisibility(dialog);
 
-        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-            this._ctrlNHandled = false;
+        this._clearCtrlNIdle();
+        this._ctrlNIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._ctrlNIdleId = 0;
+            if (!this._disabled)
+                this._ctrlNHandled = false;
             return GLib.SOURCE_REMOVE;
         });
         return true;
+    }
+
+    _clearCtrlNIdle() {
+        if (!this._ctrlNIdleId)
+            return;
+        try {
+            GLib.Source.remove(this._ctrlNIdleId);
+        } catch {
+            // Idle may already have run.
+        }
+        this._ctrlNIdleId = 0;
+        this._ctrlNHandled = false;
     }
 
     _readDialogKey(dialog) {

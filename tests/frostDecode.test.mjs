@@ -67,7 +67,7 @@ const {loadImagePixels} = await import(${JSON.stringify(pathToFileURL(join(SRC, 
 const {buildFrostedWallpaper} = await import(${JSON.stringify(pathToFileURL(join(SRC, 'wallpaperBlur.js')).href)});
 const {encodePngRgba} = await import(${JSON.stringify(pathToFileURL(join(SRC, 'pngEncoder.js')).href)});
 const GLib = (await import('gi://GLib')).default;
-const pixels = loadImagePixels(${JSON.stringify(jpeg)});
+const pixels = await loadImagePixels(${JSON.stringify(jpeg)});
 if (!pixels)
   throw new Error('loadImagePixels returned null');
 const frost = buildFrostedWallpaper(pixels, {screenWidth: 1920, screenHeight: 1080, fit: 'cover'});

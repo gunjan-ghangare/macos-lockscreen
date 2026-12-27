@@ -1,10 +1,14 @@
 /* macos-lockscreen@gunjan-ghangare
- * Decodes a wallpaper file into RGBA pixels with Gdk.TextureDownloader.
+ * Decodes a wallpaper file into RGBA pixels with GdkPixbuf.
  * Kept separate from Shell widgets so the GJS decode path can be tested.
+ * GdkPixbuf is used instead of Gdk so the Shell process stays free of GTK.
  */
 
-import Gdk from 'gi://Gdk?version=4.0';
+import GdkPixbuf from 'gi://GdkPixbuf';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+
+import {isIoCancelled} from './asyncIo.js';
 
 function reportError(error, message) {
     if (typeof logError === 'function')
@@ -48,49 +52,100 @@ function validPixelDownload(buffer, width, height, stride) {
         pixelBufferHasVariance(buffer, rowStride, width, height);
 }
 
-function downloadTexturePixels(texture) {
-    const width = texture.get_width();
-    const height = texture.get_height();
+function pixbufToRgba(pixbuf) {
+    const width = pixbuf.get_width();
+    const height = pixbuf.get_height();
     if (width <= 0 || height <= 0)
         return null;
 
-    // GJS rejects TextureDownloader({texture}); the texture must be the
-    // constructor argument. Gdk.Texture.download() also does not fill a
-    // Uint8Array here, so a failed download used to look like a black image.
-    try {
-        const downloader = new Gdk.TextureDownloader(texture);
-        downloader.set_format(Gdk.MemoryFormat.R8G8B8A8);
-        const downloaded = downloader.download_bytes();
-        const bytes = Array.isArray(downloaded) ? downloaded[0] : downloaded;
-        const stride = Array.isArray(downloaded) ? downloaded[1] : width * 4;
-        const data = copyPixelBuffer(bytes?.get_data?.() ?? bytes);
-        if (validPixelDownload(data, width, height, stride))
-            return {buffer: data, width, height, stride: stride || width * 4, format: 'rgba'};
-    } catch (e) {
-        reportError(e, 'macOS Lock Screen: TextureDownloader failed');
+    const channels = pixbuf.get_n_channels();
+    const srcStride = pixbuf.get_rowstride();
+    const src = copyPixelBuffer(pixbuf.get_pixels());
+    if (!src)
+        return null;
+
+    const stride = width * 4;
+    const buffer = new Uint8Array(stride * height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const si = y * srcStride + x * channels;
+            const di = y * stride + x * 4;
+            buffer[di] = src[si] ?? 0;
+            buffer[di + 1] = src[si + 1] ?? 0;
+            buffer[di + 2] = src[si + 2] ?? 0;
+            buffer[di + 3] = channels >= 4 ? (src[si + 3] ?? 255) : 255;
+        }
     }
 
-    return null;
+    if (!validPixelDownload(buffer, width, height, stride))
+        return null;
+
+    return {buffer, width, height, stride, format: 'rgba'};
 }
 
-export function loadImagePixels(path) {
-    try {
-        const texture = Gdk.Texture.new_from_filename(path);
-        const pixels = downloadTexturePixels(texture);
-        if (pixels)
-            return pixels;
-    } catch (e) {
-        reportError(e, `macOS Lock Screen: failed to decode wallpaper ${path}`);
-    }
+function readFileStream(path, cancellable) {
+    return new Promise((resolve, reject) => {
+        Gio.File.new_for_path(path).read_async(
+            GLib.PRIORITY_DEFAULT,
+            cancellable,
+            (file, result) => {
+                try {
+                    resolve(file.read_finish(result));
+                } catch (e) {
+                    reject(e);
+                }
+            }
+        );
+    });
+}
 
-    try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        if (!ok || !contents)
-            return null;
-        const texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(contents));
-        return downloadTexturePixels(texture);
-    } catch (e) {
-        reportError(e, `macOS Lock Screen: failed to decode wallpaper bytes ${path}`);
+function loadPixbufFromStream(stream, cancellable) {
+    return new Promise((resolve, reject) => {
+        GdkPixbuf.Pixbuf.new_from_stream_async(stream, cancellable, (_source, result) => {
+            try {
+                resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(result));
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
+}
+
+function closeStream(stream) {
+    return new Promise(resolve => {
+        if (!stream) {
+            resolve();
+            return;
+        }
+        try {
+            stream.close_async(GLib.PRIORITY_DEFAULT, null, (source, result) => {
+                try {
+                    source.close_finish(result);
+                } catch {
+                    // Stream may already be closed.
+                }
+                resolve();
+            });
+        } catch {
+            resolve();
+        }
+    });
+}
+
+export async function loadImagePixels(path, cancellable = null) {
+    if (!path)
         return null;
+
+    let stream = null;
+    try {
+        stream = await readFileStream(path, cancellable);
+        const pixbuf = await loadPixbufFromStream(stream, cancellable);
+        return pixbufToRgba(pixbuf);
+    } catch (e) {
+        if (!isIoCancelled(e))
+            reportError(e, `macOS Lock Screen: failed to decode wallpaper ${path}`);
+        return null;
+    } finally {
+        await closeStream(stream);
     }
 }

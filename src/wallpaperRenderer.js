@@ -9,6 +9,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
+import {fileIsReadable, isIoCancelled} from './asyncIo.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {
     escapeCssUrl,
@@ -20,25 +21,7 @@ const GROUP_CLASS = 'macos-lockscreen-wallpaper-group';
 const WALLPAPER_CLASS = 'macos-lockscreen-wallpaper';
 const SCRIM_CLASS = 'macos-lockscreen-wallpaper-scrim';
 
-function fileIsReadableImage(path) {
-    if (!path)
-        return false;
-
-    try {
-        const file = Gio.File.new_for_path(path);
-        const info = file.query_info(
-            'standard::type,access::can-read',
-            Gio.FileQueryInfoFlags.NONE,
-            null
-        );
-        return info.get_file_type() === Gio.FileType.REGULAR &&
-            info.get_attribute_boolean('access::can-read');
-    } catch {
-        return false;
-    }
-}
-
-export function readWallpaperConfig(settings) {
+export async function readWallpaperConfig(settings, cancellable = null) {
     if (!settings) {
         return resolveWallpaperConfig({
             enabled: false,
@@ -52,7 +35,7 @@ export function readWallpaperConfig(settings) {
         path,
         fit: settings.get_string(SETTINGS_KEYS.customWallpaperFit),
         scrim: settings.get_double(SETTINGS_KEYS.customWallpaperScrim),
-        fileExists: fileIsReadableImage(path.trim()),
+        fileExists: await fileIsReadable(path.trim(), cancellable),
     });
 }
 
@@ -167,13 +150,33 @@ function insertWallpaperGroup(dialog, group) {
         dialog.set_child_above_sibling(group, dialog._backgroundGroup);
 }
 
-export function applyLockScreenWallpaper(dialog, settings) {
+function dialogAlive(dialog) {
+    try {
+        return Boolean(dialog?.get_stage?.() !== undefined || dialog?.visible !== undefined);
+    } catch {
+        return false;
+    }
+}
+
+async function applyLockScreenWallpaperAsync(dialog, settings, cancellable) {
     if (!dialog)
         return false;
 
+    const generation = (dialog._macosWallpaperGeneration ?? 0) + 1;
+    dialog._macosWallpaperGeneration = generation;
     clearLockScreenWallpaper(dialog);
 
-    const config = readWallpaperConfig(settings);
+    let config;
+    try {
+        config = await readWallpaperConfig(settings, cancellable);
+    } catch (e) {
+        if (!isIoCancelled(e))
+            logError(e, 'macOS Lock Screen: failed to read the custom lock screen wallpaper');
+        return false;
+    }
+
+    if (dialog._macosWallpaperGeneration !== generation || !dialogAlive(dialog))
+        return false;
     if (!config.active || !dialog._backgroundGroup)
         return false;
 
@@ -195,4 +198,11 @@ export function applyLockScreenWallpaper(dialog, settings) {
         clearLockScreenWallpaper(dialog);
         return false;
     }
+}
+
+export function applyLockScreenWallpaper(dialog, settings, cancellable = null) {
+    applyLockScreenWallpaperAsync(dialog, settings, cancellable).catch(e => {
+        if (!isIoCancelled(e))
+            logError(e, 'macOS Lock Screen: failed to apply the custom lock screen wallpaper');
+    });
 }

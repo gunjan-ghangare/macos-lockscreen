@@ -72,7 +72,7 @@ export default class MacOSLockScreenExtension extends Extension {
                 originalMethod.apply(this, args);
                 stripLockScreenBlur(this);
                 if (this._macosLockScreen)
-                    applyLockScreenWallpaper(this, manager.getSettings());
+                    applyLockScreenWallpaper(this, manager.getSettings(), manager.getCancellable());
             };
         });
 

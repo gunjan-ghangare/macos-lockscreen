@@ -174,9 +174,27 @@ class MacOSUnlockLayout extends Clutter.LayoutManager {
             clockBottom,
             clockWidth: clockNatWidth,
             userTop,
-            weather: this._widgetSpec(this._widgets?.weather, SETTINGS_KEYS.weatherPosition, SETTINGS_KEYS.weatherOffsetX, SETTINGS_KEYS.weatherOffsetY, DEFAULT_WIDGET_POSITIONS.weather),
-            system: this._widgetSpec(this._widgets?.system, SETTINGS_KEYS.systemPosition, SETTINGS_KEYS.systemOffsetX, SETTINGS_KEYS.systemOffsetY, DEFAULT_WIDGET_POSITIONS.system),
-            nowPlaying: this._widgetSpec(this._widgets?.nowPlaying, SETTINGS_KEYS.nowPlayingPosition, SETTINGS_KEYS.nowPlayingOffsetX, SETTINGS_KEYS.nowPlayingOffsetY, DEFAULT_WIDGET_POSITIONS.nowPlaying),
+            weather: this._widgetSpec(
+                this._widgets?.weather,
+                SETTINGS_KEYS.weatherPosition,
+                SETTINGS_KEYS.weatherOffsetX,
+                SETTINGS_KEYS.weatherOffsetY,
+                DEFAULT_WIDGET_POSITIONS.weather
+            ),
+            system: this._widgetSpec(
+                this._widgets?.system,
+                SETTINGS_KEYS.systemPosition,
+                SETTINGS_KEYS.systemOffsetX,
+                SETTINGS_KEYS.systemOffsetY,
+                DEFAULT_WIDGET_POSITIONS.system
+            ),
+            nowPlaying: this._widgetSpec(
+                this._widgets?.nowPlaying,
+                SETTINGS_KEYS.nowPlayingPosition,
+                SETTINGS_KEYS.nowPlayingOffsetX,
+                SETTINGS_KEYS.nowPlayingOffsetY,
+                DEFAULT_WIDGET_POSITIONS.nowPlaying
+            ),
         });
 
         this._allocatePlaced(this._widgets?.weather, placed.weather, actorBox);

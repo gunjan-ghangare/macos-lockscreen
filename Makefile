@@ -54,9 +54,12 @@ print("stylesheet.css: ok")'
 check-compat:
 	python3 -c 'from pathlib import Path; \
 files=[Path("extension.js"), Path("prefs.js"), *sorted(Path("src").glob("*.js"))]; \
-forbidden=["x_fill","y_fill","Clutter.Image","Clutter.ClickAction","Clutter.TapAction","Clutter.get_default_backend","Shell.GLSLEffect","Meta.Rectangle","Clutter.Color","GdkPixbuf","button-press-event","touch-event","key-press-event","vfunc_key_press_event"]; \
+shell=[Path("extension.js"), *sorted(Path("src").glob("*.js"))]; \
+forbidden=["x_fill","y_fill","Clutter.Image","Clutter.ClickAction","Clutter.TapAction","Clutter.get_default_backend","Shell.GLSLEffect","Meta.Rectangle","Clutter.Color","button-press-event","touch-event","key-press-event","vfunc_key_press_event"]; \
+shell_forbidden=["gi://Gdk?","gi://Gtk","gi://Adw","GLib.file_get_contents","GLib.file_set_contents","load_contents(","query_exists(","enumerate_children("]; \
 hits=[]; \
 [hits.append(f"{path}: {token}") for path in files for token in forbidden if token in path.read_text()]; \
+[hits.append(f"{path}: {token}") for path in shell for token in shell_forbidden if token in path.read_text()]; \
 assert not hits, hits; \
 print("shell 51 compat: ok")'
 
@@ -68,17 +71,17 @@ check: check-metadata check-schema check-syntax check-css check-compat check-uni
 zip: check
 	rm -rf $(PACK) $(ZIP)
 	mkdir -p $(PACK)/schemas $(PACK)/src
-	cp metadata.json extension.js prefs.js stylesheet.css README.md LICENSE $(PACK)/
-	cp $(SCHEMA_XML) $(SCHEMA_DIR)/gschemas.compiled $(PACK)/schemas/
+	cp metadata.json extension.js prefs.js stylesheet.css LICENSE $(PACK)/
+	cp $(SCHEMA_XML) $(PACK)/schemas/
 	cp src/*.js $(PACK)/src/
 	cd $(PACK) && zip -qr ../$(UUID).shell-extension.zip .
 	@echo "built $(ZIP)"
 
 check-zip: zip
 	python3 -c 'import zipfile; z=zipfile.ZipFile("$(ZIP)"); names=set(z.namelist()); \
-need=["metadata.json","extension.js","prefs.js","stylesheet.css", \
+need=["metadata.json","extension.js","prefs.js","stylesheet.css","LICENSE", \
 "schemas/org.gnome.shell.extensions.macos-lockscreen.gschema.xml", \
-"schemas/gschemas.compiled","src/constants.js","src/clockWidget.js", \
+"src/constants.js","src/clockWidget.js","src/asyncIo.js", \
 "src/userBlock.js","src/authStyler.js","src/panelStyler.js", \
 "src/unlockLayout.js","src/lockScreenManager.js", \
 "src/wallpaperSettings.js","src/wallpaperRenderer.js", \
@@ -91,6 +94,8 @@ need=["metadata.json","extension.js","prefs.js","stylesheet.css", \
 "src/glassBackdrop.js","src/pngEncoder.js"]; \
 missing=[n for n in need if n not in names]; \
 assert not missing, missing; \
+assert "README.md" not in names and "schemas/gschemas.compiled" not in names; \
+assert not any(n.startswith("tests/") or n.startswith("assets/") for n in names); \
 print("zip contents: ok"); \
 print("\n".join(sorted(names)))'
 
