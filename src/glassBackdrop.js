@@ -7,6 +7,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {ensureDirectory, isIoCancelled, replaceFileBytes} from './asyncIo.js';
 import {GLASS_RADIUS, cardBackgroundCss} from './adaptiveTheme.js';
 import {bakeFrostedCard} from './wallpaperBlur.js';
 import {encodePngRgba} from './pngEncoder.js';
@@ -20,10 +21,10 @@ function cachePath(name, rect) {
     ]);
 }
 
-function writePng(path, pixels) {
-    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
+async function writePng(path, pixels, cancellable) {
+    await ensureDirectory(GLib.path_get_dirname(path), cancellable);
     const png = encodePngRgba(pixels.width, pixels.height, pixels.buffer);
-    GLib.file_set_contents(path, png);
+    await replaceFileBytes(path, png, cancellable);
     return path;
 }
 
@@ -45,6 +46,7 @@ export class GlassBackdrop {
         this._screenWidth = 0;
         this._screenHeight = 0;
         this._uris = {};
+        this._generation = 0;
     }
 
     get actors() {
@@ -56,6 +58,7 @@ export class GlassBackdrop {
     }
 
     detach() {
+        this._generation += 1;
         this._frost = null;
         this._uris = {};
     }
@@ -67,7 +70,7 @@ export class GlassBackdrop {
         this._uris = {};
     }
 
-    cardImageUri(name, rect, theme, radius = GLASS_RADIUS) {
+    async cardImageUri(name, rect, theme, radius = GLASS_RADIUS, cancellable = null) {
         if (!this._frost?.buffer || !rect || rect.width <= 0 || rect.height <= 0)
             return '';
 
@@ -75,6 +78,7 @@ export class GlassBackdrop {
         if (this._uris[key])
             return this._uris[key];
 
+        const generation = this._generation;
         try {
             const baked = bakeFrostedCard({
                 frost: this._frost,
@@ -84,12 +88,15 @@ export class GlassBackdrop {
                 radius,
                 tint: parseTint(cardBackgroundCss(theme)),
             });
-            const path = writePng(cachePath(name, rect), baked);
+            const path = await writePng(cachePath(name, rect), baked, cancellable);
+            if (generation !== this._generation)
+                return '';
             const uri = escapeCssUrl(Gio.File.new_for_path(path).get_uri());
             this._uris[key] = uri;
             return uri;
         } catch (e) {
-            logError(e, `macOS Lock Screen: failed to bake frosted ${name} card`);
+            if (!isIoCancelled(e))
+                logError(e, `macOS Lock Screen: failed to bake frosted ${name} card`);
             return '';
         }
     }

@@ -11,6 +11,13 @@ import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {
+    ensureDirectory,
+    fileExists,
+    isIoCancelled,
+    loadFileBytes,
+    replaceFileBytes,
+} from './asyncIo.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {IMAGE_ACCEPT, createHttpSession, fetchBytes} from './httpClient.js';
 import {inkColorCss, textShadowCss} from './adaptiveTheme.js';
@@ -73,9 +80,7 @@ function readProxyMetadata(proxy) {
 }
 
 function artCacheDir() {
-    const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'macos-lockscreen', 'album-art']);
-    GLib.mkdir_with_parents(dir, 0o755);
-    return dir;
+    return GLib.build_filenamev([GLib.get_user_cache_dir(), 'macos-lockscreen', 'album-art']);
 }
 
 function bytesFromGLib(bytes) {
@@ -88,19 +93,20 @@ function bytesFromGLib(bytes) {
     return bytes;
 }
 
-function fileBytes(path) {
+async function fileBytes(path, cancellable) {
     try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        return ok ? contents : null;
-    } catch {
+        return await loadFileBytes(path, cancellable);
+    } catch (e) {
+        if (isIoCancelled(e))
+            return null;
         return null;
     }
 }
 
-function pathLooksLikeImage(path) {
-    if (!path || !GLib.file_test(path, GLib.FileTest.EXISTS))
+async function pathLooksLikeImage(path, cancellable) {
+    if (!path || !(await fileExists(path, cancellable)))
         return false;
-    return Boolean(imageExtensionFromBytes(fileBytes(path)));
+    return Boolean(imageExtensionFromBytes(await fileBytes(path, cancellable)));
 }
 
 function resolveFileArtPath(url) {
@@ -115,25 +121,26 @@ function resolveFileArtPath(url) {
     return filePathFromArtUrl(url);
 }
 
-function findCachedArt(url) {
+async function findCachedArt(url, cancellable) {
     const dir = artCacheDir();
     const stem = artCacheStem(url);
     for (const ext of ART_CACHE_EXTS) {
         const path = GLib.build_filenamev([dir, `${stem}.${ext}`]);
-        if (pathLooksLikeImage(path))
+        if (await pathLooksLikeImage(path, cancellable))
             return path;
     }
     return '';
 }
 
-function writeCachedArt(url, bytes, fallbackExt = 'png') {
+async function writeCachedArt(url, bytes, fallbackExt = 'png', cancellable = null) {
     const data = bytesFromGLib(bytes);
     const ext = imageExtensionFromBytes(data) || fallbackExt;
     if (!imageExtensionFromBytes(data))
         return '';
 
+    await ensureDirectory(artCacheDir(), cancellable);
     const path = GLib.build_filenamev([artCacheDir(), `${artCacheStem(url)}.${ext}`]);
-    GLib.file_set_contents(path, data);
+    await replaceFileBytes(path, data, cancellable);
     return path;
 }
 
@@ -400,7 +407,10 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._playButton.child.icon_name = playbackIconName(labels.status);
         this._syncControlState(labels, players);
         this._updateProgress(labels.position, labels.length);
-        this._updateArt(labels.artUrl);
+        this._updateArt(labels.artUrl).catch(e => {
+            if (!this._destroyed && !isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: album art update failed');
+        });
         if (!labels.artUrl)
             this._scheduleArtRefresh(this._activePlayer);
 
@@ -636,7 +646,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
     _clearPositionTimer() {
         if (this._positionTimerId) {
-            GLib.source_remove(this._positionTimerId);
+            GLib.Source.remove(this._positionTimerId);
             this._positionTimerId = 0;
         }
     }
@@ -668,9 +678,6 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
     }
 
     _discoverPlayers() {
-        if (this._discoverPlayersSync())
-            return;
-
         try {
             Gio.DBus.session.call(
                 'org.freedesktop.DBus',
@@ -692,63 +699,13 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
                                 this._addPlayer(name);
                         }
                     } catch (e) {
-                        if (!this._destroyed)
+                        if (!this._destroyed && !isIoCancelled(e))
                             logError(e, 'macOS Lock Screen: failed to list MPRIS players');
                     }
                 }
             );
         } catch (e) {
             logError(e, 'macOS Lock Screen: failed to query the session bus');
-        }
-    }
-
-    _discoverPlayersSync() {
-        try {
-            const result = Gio.DBus.session.call_sync(
-                'org.freedesktop.DBus',
-                '/org/freedesktop/DBus',
-                'org.freedesktop.DBus',
-                'ListNames',
-                null,
-                null,
-                Gio.DBusCallFlags.NONE,
-                200,
-                this._cancellable
-            );
-            const [names] = result.deep_unpack();
-            let added = 0;
-            for (const name of names) {
-                if (!isMprisBusName(name) || added >= 4)
-                    continue;
-                if (this._addPlayerSync(name))
-                    added += 1;
-            }
-            this.syncSettings();
-            return true;
-        } catch {
-            return false;
-        }
-    }
-
-    _addPlayerSync(busName) {
-        if (this._destroyed || this._players.has(busName))
-            return false;
-
-        try {
-            const proxy = Gio.DBusProxy.new_for_bus_sync(
-                Gio.BusType.SESSION,
-                Gio.DBusProxyFlags.NONE,
-                null,
-                busName,
-                PLAYER_PATH,
-                PLAYER_IFACE,
-                this._cancellable
-            );
-            this._attachPlayer(busName, proxy);
-            return true;
-        } catch {
-            this._addPlayer(busName);
-            return false;
         }
     }
 
@@ -863,7 +820,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         for (const id of record.refreshIds) {
             try {
                 if (id)
-                    GLib.source_remove(id);
+                    GLib.Source.remove(id);
             } catch {
                 // Timeout may already have fired.
             }
@@ -917,11 +874,15 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._showingArt = false;
     }
 
-    _showArtFile(path) {
-        if (!pathLooksLikeImage(path)) {
-            this._showFallbackArt();
+    async _showArtFile(path) {
+        if (!(await pathLooksLikeImage(path, this._cancellable))) {
+            if (!this._destroyed)
+                this._showFallbackArt();
             return false;
         }
+
+        if (this._destroyed)
+            return false;
 
         const uri = Gio.File.new_for_path(path).get_uri();
         this._artFallback.hide();
@@ -930,13 +891,14 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         return true;
     }
 
-    _finishArtLoad(url, path, requestId) {
+    async _finishArtLoad(url, path, requestId) {
         if (this._destroyed || requestId !== this._artRequestId)
             return;
 
         this._pendingArtUrl = '';
-        if (this._showArtFile(path)) {
-            this._loadedArtUrl = url;
+        if (await this._showArtFile(path)) {
+            if (!this._destroyed && requestId === this._artRequestId)
+                this._loadedArtUrl = url;
             return;
         }
 
@@ -952,7 +914,10 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._showFallbackArt();
     }
 
-    _updateArt(artUrl) {
+    async _updateArt(artUrl) {
+        if (this._destroyed)
+            return;
+
         const classified = classifyArtUrl(artUrl);
         if (!shouldReloadAlbumArt({
             nextUrl: classified.url,
@@ -974,19 +939,25 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
 
         if (classified.kind === 'file') {
             const path = resolveFileArtPath(classified.url);
-            if (this._showArtFile(path))
-                this._loadedArtUrl = classified.url;
-            else
+            if (await this._showArtFile(path)) {
+                if (!this._destroyed && requestId === this._artRequestId)
+                    this._loadedArtUrl = classified.url;
+            } else if (!this._destroyed && requestId === this._artRequestId) {
                 this._loadedArtUrl = '';
+            }
             return;
         }
 
-        const cached = findCachedArt(classified.url);
+        const cached = await findCachedArt(classified.url, this._cancellable);
+        if (this._destroyed || requestId !== this._artRequestId)
+            return;
         if (cached) {
-            if (this._showArtFile(cached))
-                this._loadedArtUrl = classified.url;
-            else
+            if (await this._showArtFile(cached)) {
+                if (!this._destroyed && requestId === this._artRequestId)
+                    this._loadedArtUrl = classified.url;
+            } else if (!this._destroyed && requestId === this._artRequestId) {
                 this._loadedArtUrl = '';
+            }
             return;
         }
 
@@ -995,7 +966,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._showFallbackArt();
 
         if (classified.kind === 'data') {
-            this._loadDataArt(classified.url, requestId);
+            await this._loadDataArt(classified.url, requestId);
             return;
         }
 
@@ -1007,7 +978,7 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
         this._failArtLoad(requestId);
     }
 
-    _loadDataArt(url, requestId) {
+    async _loadDataArt(url, requestId) {
         try {
             const parsed = parseDataImageUri(url);
             if (!parsed) {
@@ -1016,29 +987,36 @@ class MacOSNowPlayingWidget extends St.BoxLayout {
             }
 
             const decoded = GLib.base64_decode(parsed.base64);
-            const path = writeCachedArt(url, decoded, imageExtensionFromMime(parsed.mimeType));
-            this._finishArtLoad(url, path, requestId);
+            const path = await writeCachedArt(
+                url,
+                decoded,
+                imageExtensionFromMime(parsed.mimeType),
+                this._cancellable
+            );
+            await this._finishArtLoad(url, path, requestId);
         } catch (e) {
-            logError(e, 'macOS Lock Screen: failed to decode album art data URI');
+            if (!this._destroyed && !isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: failed to decode album art data URI');
             this._failArtLoad(requestId);
         }
     }
 
     _loadRemoteArt(url, requestId) {
-        fetchBytes(this._session, url, this._cancellable, {accept: IMAGE_ACCEPT}).then(bytes => {
+        fetchBytes(this._session, url, this._cancellable, {accept: IMAGE_ACCEPT}).then(async bytes => {
             if (this._destroyed || requestId !== this._artRequestId)
                 return;
             try {
-                const path = writeCachedArt(url, bytes);
-                this._finishArtLoad(url, path, requestId);
+                const path = await writeCachedArt(url, bytes, 'png', this._cancellable);
+                await this._finishArtLoad(url, path, requestId);
             } catch (e) {
-                logError(e, 'macOS Lock Screen: failed to cache album art');
+                if (!this._destroyed && !isIoCancelled(e))
+                    logError(e, 'macOS Lock Screen: failed to cache album art');
                 this._failArtLoad(requestId);
             }
         }).catch(e => {
             if (this._destroyed || requestId !== this._artRequestId)
                 return;
-            if (e?.message !== 'cancelled')
+            if (e?.message !== 'cancelled' && !isIoCancelled(e))
                 this._failArtLoad(requestId);
         });
     }

@@ -1,5 +1,5 @@
 /* macos-lockscreen@gunjan-ghangare
- * Tiny RGBA PNG writer used when Gdk cannot save the frosted card crops.
+ * Tiny RGBA PNG writer used for frosted wallpaper and Liquid Glass card crops.
  * Kept free of GI imports so Node can unit-test the encoder.
  */
 

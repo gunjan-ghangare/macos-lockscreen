@@ -120,17 +120,28 @@ export class AuthStyler {
         }
 
         this._disconnectKeymap();
+        this._destroyCapsIcon();
         this._prompt = null;
-        this._capsIcon = null;
         this._styled = false;
     }
 
     _onPromptDestroy() {
         this._shaking = false;
         this._disconnectKeymap();
-        this._prompt = null;
         this._capsIcon = null;
+        this._prompt = null;
         this._styled = false;
+    }
+
+    _destroyCapsIcon() {
+        if (!this._capsIcon)
+            return;
+        try {
+            this._capsIcon.destroy();
+        } catch {
+            // Caps indicator may already be destroyed with the prompt.
+        }
+        this._capsIcon = null;
     }
 
     _disconnectKeymap() {

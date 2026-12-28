@@ -1,12 +1,23 @@
 /* macos-lockscreen@gunjan-ghangare
  * One-shot wallpaper sampling for adaptive lock screen contrast.
- * Loads the active image with Gdk.Texture, downsamples once per wallpaper
+ * Loads the active image with GdkPixbuf, downsamples once per wallpaper
  * change, and never runs per frame.
  */
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {
+    enumerateChildNames,
+    deleteFile,
+    ensureDirectory,
+    fileExists,
+    fileIsReadable,
+    fileMtime,
+    isIoCancelled,
+    loadFileText,
+    replaceFileBytes,
+} from './asyncIo.js';
 import {SETTINGS_KEYS} from './constants.js';
 import {
     SAMPLE_GRID_HEIGHT,
@@ -39,52 +50,22 @@ let frostCache = {
     frost: null,
 };
 
-function fileMtime(path) {
-    try {
-        const info = Gio.File.new_for_path(path).query_info(
-            'time::modified',
-            Gio.FileQueryInfoFlags.NONE,
-            null
-        );
-        return String(info.get_modification_date_time()?.to_unix() ?? 0);
-    } catch {
-        return '0';
+async function resolveXmlWallpaper(path, cancellable) {
+    const files = extractBackgroundXmlFiles(await loadFileText(path, cancellable));
+    for (const file of files) {
+        if (await fileIsReadable(file, cancellable))
+            return file;
     }
+    return '';
 }
 
-function fileIsReadable(path) {
-    if (!path)
-        return false;
-    try {
-        return Gio.File.new_for_path(path).query_exists(null);
-    } catch {
-        return false;
-    }
-}
-
-function readTextFile(path) {
-    try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        if (!ok || !contents)
-            return '';
-        return new TextDecoder().decode(contents);
-    } catch {
-        return '';
-    }
-}
-
-function resolveXmlWallpaper(path) {
-    const files = extractBackgroundXmlFiles(readTextFile(path));
-    return files.find(fileIsReadable) ?? '';
-}
-
-function resolveImagePath(path) {
+async function resolveImagePath(path, cancellable) {
     const normalized = pathFromPictureUri(path);
     if (!normalized)
         return '';
     if (normalized.toLowerCase().endsWith('.xml'))
-        return resolveXmlWallpaper(normalized);
-    return fileIsReadable(normalized) ? normalized : '';
+        return resolveXmlWallpaper(normalized, cancellable);
+    return (await fileIsReadable(normalized, cancellable)) ? normalized : '';
 }
 
 function desktopSettings() {
@@ -103,9 +84,9 @@ function interfaceSettings() {
     }
 }
 
-function loadImageGrid(path, scrim) {
+async function loadImageGrid(path, scrim, cancellable) {
     try {
-        const pixels = loadImagePixels(path);
+        const pixels = await loadImagePixels(path, cancellable);
         if (!pixels)
             return null;
         return downsampleRgba({
@@ -115,7 +96,8 @@ function loadImageGrid(path, scrim) {
             scrim,
         });
     } catch (e) {
-        logError(e, `macOS Lock Screen: failed to sample wallpaper ${path}`);
+        if (!isIoCancelled(e))
+            logError(e, `macOS Lock Screen: failed to sample wallpaper ${path}`);
         return null;
     }
 }
@@ -134,81 +116,41 @@ function frostCachePath(source, screenWidth, screenHeight) {
     ]);
 }
 
-export function clearStaleFrostCache() {
-    const dir = Gio.File.new_for_path(frostCacheDir());
-    try {
-        const enumerator = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-        let info = enumerator.next_file(null);
-        while (info) {
-            const name = info.get_name();
-            if (name && (name.startsWith('frost-') || name.startsWith('card-')) &&
-                !name.startsWith(FROST_CACHE_PREFIX) && !name.startsWith('v4-card-')) {
-                try {
-                    dir.get_child(name).delete(null);
-                } catch {
-                    // Cache file may already be gone.
-                }
+export async function clearStaleFrostCache(cancellable = null) {
+    const dir = frostCacheDir();
+    if (!(await fileExists(dir, cancellable)))
+        return;
+
+    const names = await enumerateChildNames(dir, cancellable);
+    for (const name of names) {
+        if (name && (name.startsWith('frost-') || name.startsWith('card-')) &&
+            !name.startsWith(FROST_CACHE_PREFIX) && !name.startsWith('v4-card-')) {
+            try {
+                await deleteFile(GLib.build_filenamev([dir, name]), cancellable);
+            } catch (e) {
+                if (isIoCancelled(e))
+                    return;
             }
-            info = enumerator.next_file(null);
         }
-        enumerator.close(null);
-    } catch {
-        // Cache directory may not exist yet.
     }
 }
 
-function saveRgbaPng(path, pixels) {
-    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
-    try {
-        const bytes = GLib.Bytes.new(pixels.buffer);
-        let texture = null;
-        try {
-            texture = new Gdk.MemoryTexture(
-                pixels.width,
-                pixels.height,
-                Gdk.MemoryFormat.R8G8B8A8,
-                bytes,
-                pixels.stride
-            );
-        } catch {
-            texture = Gdk.MemoryTexture.new(
-                pixels.width,
-                pixels.height,
-                Gdk.MemoryFormat.R8G8B8A8,
-                bytes,
-                pixels.stride
-            );
-        }
-        texture.save_to_png(path);
-        if (pngFileLooksBlank(path, pixels.width, pixels.height))
-            throw new Error('frost PNG was blank');
-        return path;
-    } catch {
-        GLib.file_set_contents(path, encodePngRgba(pixels.width, pixels.height, pixels.buffer));
-        return path;
-    }
+async function saveRgbaPng(path, pixels, cancellable) {
+    await ensureDirectory(GLib.path_get_dirname(path), cancellable);
+    const png = encodePngRgba(pixels.width, pixels.height, pixels.buffer);
+    await replaceFileBytes(path, png, cancellable);
+    return path;
 }
 
-function pngFileLooksBlank(path, width, height) {
-    try {
-        const file = Gio.File.new_for_path(path);
-        const size = file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size();
-        const minSize = Math.max(256, Math.round(width * height * 0.05));
-        return size < minSize;
-    } catch {
-        return true;
-    }
-}
-
-export function resolveWallpaperSampleSource(settings) {
-    const custom = readWallpaperConfig(settings);
+export async function resolveWallpaperSampleSource(settings, cancellable = null) {
+    const custom = await readWallpaperConfig(settings, cancellable);
     if (custom.active) {
         return {
             path: custom.path,
             fit: custom.fit,
             scrim: custom.scrim,
             color: '',
-            source: `custom:${custom.path}:${custom.fit}:${custom.scrim}:${fileMtime(custom.path)}`,
+            source: `custom:${custom.path}:${custom.fit}:${custom.scrim}:${await fileMtime(custom.path, cancellable)}`,
         };
     }
 
@@ -220,7 +162,7 @@ export function resolveWallpaperSampleSource(settings) {
         pictureUriDark: background?.get_string('picture-uri-dark') ?? '',
         colorScheme,
     });
-    const path = resolveImagePath(pictureUri);
+    const path = await resolveImagePath(pictureUri, cancellable);
     const options = background?.get_string('picture-options') ?? 'zoom';
     const color = background?.get_string('primary-color') ?? '#1d2430';
 
@@ -229,18 +171,18 @@ export function resolveWallpaperSampleSource(settings) {
         fit: backgroundFitFromPictureOptions(options),
         scrim: 0,
         color,
-        source: `desktop:${path || color}:${options}:${colorScheme}:${path ? fileMtime(path) : '0'}`,
+        source: `desktop:${path || color}:${options}:${colorScheme}:${path ? await fileMtime(path, cancellable) : '0'}`,
     };
 }
 
-export function loadWallpaperGrid(settings) {
-    const resolved = resolveWallpaperSampleSource(settings);
+export async function loadWallpaperGrid(settings, cancellable = null) {
+    const resolved = await resolveWallpaperSampleSource(settings, cancellable);
     if (cache.key === resolved.source && cache.grid)
         return {grid: cache.grid, fit: cache.fit, source: cache.source};
 
     let grid = null;
     if (resolved.path)
-        grid = loadImageGrid(resolved.path, resolved.scrim);
+        grid = await loadImageGrid(resolved.path, resolved.scrim, cancellable);
     if (!grid)
         grid = solidColorGrid(resolved.color || '#1d2430', resolved.scrim);
 
@@ -253,8 +195,8 @@ export function loadWallpaperGrid(settings) {
     return {grid, fit: resolved.fit, source: resolved.source};
 }
 
-export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
-    const resolved = resolveWallpaperSampleSource(settings);
+export async function loadFrostedWallpaper(settings, screenWidth, screenHeight, cancellable = null) {
+    const resolved = await resolveWallpaperSampleSource(settings, cancellable);
     const width = Math.max(1, Math.round(Number(screenWidth) || 1));
     const height = Math.max(1, Math.round(Number(screenHeight) || 1));
     if (width < 320 || height < 240)
@@ -266,10 +208,10 @@ export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
         return frostCache;
 
     try {
-        clearStaleFrostCache();
+        await clearStaleFrostCache(cancellable);
         let source = null;
         if (resolved.path)
-            source = loadImagePixels(resolved.path);
+            source = await loadImagePixels(resolved.path, cancellable);
         if (!source || !pixelBufferHasVariance(source.buffer, source.stride, source.width, source.height)) {
             const solid = solidColorGrid(resolved.color || '#1d2430', resolved.scrim);
             const buffer = new Uint8Array(solid.width * solid.height * 4);
@@ -295,11 +237,12 @@ export function loadFrostedWallpaper(settings, screenWidth, screenHeight) {
             scrim: resolved.scrim,
         });
         const path = frostCachePath(resolved.source, width, height);
-        saveRgbaPng(path, frosted);
+        await saveRgbaPng(path, frosted, cancellable);
         frostCache = {key, path, frost: frosted};
         return frostCache;
     } catch (e) {
-        logError(e, 'macOS Lock Screen: failed to build the frosted wallpaper');
+        if (!isIoCancelled(e))
+            logError(e, 'macOS Lock Screen: failed to build the frosted wallpaper');
         return {key: '', path: '', frost: null};
     }
 }

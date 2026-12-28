@@ -4,8 +4,11 @@
  * cached downsampled grid.
  */
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {isIoCancelled} from './asyncIo.js';
 
 import {
     fallbackContrastTheme,
@@ -91,6 +94,10 @@ export class AdaptiveThemeController {
         this._actors = null;
         this._idleId = 0;
         this._applying = false;
+        this._pendingApply = false;
+        this._destroyed = false;
+        this._applyGeneration = 0;
+        this._cancellable = new Gio.Cancellable();
         this._fingerprint = '';
         this._watchers = [];
         this._panelInk = 'rgba(255, 255, 255, 0.96)';
@@ -100,20 +107,34 @@ export class AdaptiveThemeController {
     }
 
     enable() {
+        this._destroyed = false;
         this._watchers = watchDesktopBackground(this, this._onBackgroundChanged);
     }
 
     disable() {
+        this._destroyed = true;
+        this._pendingApply = false;
+        this._applyGeneration += 1;
         this._clearIdle();
+        try {
+            this._cancellable?.cancel();
+        } catch {
+            // Ignore cancellation races.
+        }
+        this._cancellable = null;
         unwatchDesktopBackground(this._watchers, this);
         this._watchers = [];
         this._dialog = null;
         this._actors = null;
         this._fingerprint = '';
         this._glass.detach();
+        this._onApplied = null;
+        this._settings = null;
     }
 
     attach(dialog, actors) {
+        if (this._destroyed)
+            return;
         this._dialog = dialog;
         this._actors = actors;
         this._fingerprint = '';
@@ -122,6 +143,8 @@ export class AdaptiveThemeController {
     }
 
     detach() {
+        this._applyGeneration += 1;
+        this._pendingApply = false;
         this._clearIdle();
         this._glass.detach();
         this._dialog = null;
@@ -135,7 +158,7 @@ export class AdaptiveThemeController {
     }
 
     scheduleApply() {
-        if (this._idleId)
+        if (this._idleId || this._destroyed)
             return;
 
         this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -150,8 +173,12 @@ export class AdaptiveThemeController {
     }
 
     apply() {
-        if (this._applying)
+        if (this._destroyed)
             return;
+        if (this._applying) {
+            this._pendingApply = true;
+            return;
+        }
 
         const dialog = this._dialog;
         const actors = this._actors;
@@ -159,14 +186,22 @@ export class AdaptiveThemeController {
             return;
 
         this._applying = true;
-        try {
-            this._applyNow(dialog, actors);
-        } finally {
+        const generation = this._applyGeneration;
+        this._applyNow(dialog, actors, generation).catch(e => {
+            if (!this._destroyed && !isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: adaptive theme update failed');
+        }).finally(() => {
             this._applying = false;
-        }
+            if (this._pendingApply && !this._destroyed) {
+                this._pendingApply = false;
+                this.scheduleApply();
+            }
+        });
     }
 
-    _applyNow(dialog, actors) {
+    async _applyNow(dialog, actors, generation) {
+        if (this._destroyed || generation !== this._applyGeneration)
+            return;
 
         const adaptive = this._adaptiveEnabled();
         let boxWidth = 0;
@@ -202,11 +237,16 @@ export class AdaptiveThemeController {
         let sample = {grid: null, fit: 'cover', source: 'fallback'};
         if (adaptive) {
             try {
-                sample = loadWallpaperGrid(this._settings);
+                sample = await loadWallpaperGrid(this._settings, this._cancellable);
             } catch (e) {
-                logError(e, 'macOS Lock Screen: wallpaper sampling failed');
+                if (!isIoCancelled(e))
+                    logError(e, 'macOS Lock Screen: wallpaper sampling failed');
             }
         }
+
+        if (this._destroyed || generation !== this._applyGeneration ||
+            !actorAlive(dialog) || !dialog?._macosLockScreen)
+            return;
 
         const passwordVisible = Boolean(dialog?._promptBox?.visible) ||
             (dialog?._adjustment?.value ?? 0) > 0.05;
@@ -238,22 +278,33 @@ export class AdaptiveThemeController {
         };
 
         try {
-            const frost = loadFrostedWallpaper(this._settings, screenWidth, screenHeight);
+            const frost = await loadFrostedWallpaper(
+                this._settings,
+                screenWidth,
+                screenHeight,
+                this._cancellable
+            );
+            if (this._destroyed || generation !== this._applyGeneration)
+                return;
             this._glass.setFrost(frost?.frost ?? null, screenWidth, screenHeight);
         } catch (e) {
-            logError(e, 'macOS Lock Screen: frosted wallpaper update failed');
+            if (!isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: frosted wallpaper update failed');
         }
 
+        if (this._destroyed || generation !== this._applyGeneration)
+            return;
+
         this._applyClock(actors.clock, themeFor(rects.clock, false));
-        this._applyWeather(actors.weather, themeFor(rects.weather, true), rects.weather);
-        this._applyCard(actors.system, themeFor(rects.system, true), GLASS_RADIUS, rects.system, 'system');
-        this._applyNowPlaying(actors.nowPlaying, themeFor(rects.nowPlaying, true), rects.nowPlaying);
+        await this._applyWeather(actors.weather, themeFor(rects.weather, true), rects.weather);
+        await this._applyCard(actors.system, themeFor(rects.system, true), GLASS_RADIUS, rects.system, 'system');
+        await this._applyNowPlaying(actors.nowPlaying, themeFor(rects.nowPlaying, true), rects.nowPlaying);
         this._applyUser(actors, themeFor(rects.user ?? rects.hint, false));
         this._panelTheme = themeFor(rects.panel, false);
         this._panelInk = inkColorCss(this._panelTheme, 'primary');
         this._onApplied?.(this._panelTheme);
         const passwordTheme = themeFor(rects.hint ?? rects.user, true);
-        this._applyPassword(dialog, passwordTheme);
+        await this._applyPassword(dialog, passwordTheme);
     }
 
     _adaptiveEnabled() {
@@ -276,19 +327,22 @@ export class AdaptiveThemeController {
         }
     }
 
-    _cardImage(name, rect, theme, radius) {
-        return this._glass.cardImageUri(name, rect, theme, radius);
+    async _cardImage(name, rect, theme, radius) {
+        return this._glass.cardImageUri(name, rect, theme, radius, this._cancellable);
     }
 
-    _applyWeather(weather, theme, rect) {
-        if (!actorAlive(weather))
+    async _applyWeather(weather, theme, rect) {
+        if (!actorAlive(weather) || this._destroyed)
             return;
         try {
             setStyleClasses(weather, theme);
+            const imageUri = await this._cardImage('weather', rect, theme, GLASS_RADIUS);
+            if (this._destroyed || !actorAlive(weather))
+                return;
             weather.style = widgetSurfaceStyle(theme, {
                 radius: GLASS_RADIUS,
                 padding: '14px 16px',
-                imageUri: this._cardImage('weather', rect, theme, GLASS_RADIUS),
+                imageUri,
             });
             weather.applyContrast?.(theme);
         } catch {
@@ -296,15 +350,18 @@ export class AdaptiveThemeController {
         }
     }
 
-    _applyCard(card, theme, radius, rect, name) {
-        if (!actorAlive(card))
+    async _applyCard(card, theme, radius, rect, name) {
+        if (!actorAlive(card) || this._destroyed)
             return;
         try {
             setStyleClasses(card, theme);
+            const imageUri = await this._cardImage(name, rect, theme, radius);
+            if (this._destroyed || !actorAlive(card))
+                return;
             card.style = widgetSurfaceStyle(theme, {
                 radius,
                 padding: '14px 16px',
-                imageUri: this._cardImage(name, rect, theme, radius),
+                imageUri,
             });
             card.applyContrast?.(theme);
         } catch {
@@ -312,15 +369,18 @@ export class AdaptiveThemeController {
         }
     }
 
-    _applyNowPlaying(card, theme, rect) {
-        if (!actorAlive(card))
+    async _applyNowPlaying(card, theme, rect) {
+        if (!actorAlive(card) || this._destroyed)
             return;
         try {
             setStyleClasses(card, theme);
+            const imageUri = await this._cardImage('now-playing', rect, theme, GLASS_RADIUS);
+            if (this._destroyed || !actorAlive(card))
+                return;
             card.style = widgetSurfaceStyle(theme, {
                 radius: GLASS_RADIUS,
                 padding: '14px',
-                imageUri: this._cardImage('now-playing', rect, theme, GLASS_RADIUS),
+                imageUri,
             });
             card.applyContrast?.(theme);
         } catch {
@@ -359,7 +419,7 @@ export class AdaptiveThemeController {
         return this._panelTheme ?? fallbackContrastTheme({surface: false});
     }
 
-    _applyPassword(dialog, theme) {
+    async _applyPassword(dialog, theme) {
         let prompt = null;
         let entryArea = null;
         try {
@@ -368,16 +428,19 @@ export class AdaptiveThemeController {
         } catch {
             return;
         }
-        if (!actorAlive(entryArea))
+        if (!actorAlive(entryArea) || this._destroyed)
             return;
 
         try {
             setStyleClasses(entryArea, theme);
             const pill = dialog?._macosLockScreen?.pillBox ?? null;
+            const imageUri = await this._cardImage('password', pill, theme, 18);
+            if (this._destroyed || !actorAlive(entryArea))
+                return;
             entryArea.style = [
                 widgetSurfaceStyle(theme, {
                     radius: 999,
-                    imageUri: this._cardImage('password', pill, theme, 18),
+                    imageUri,
                 }),
                 'padding: 4px 5px 4px 16px',
                 'width: 220px',
@@ -396,7 +459,7 @@ export class AdaptiveThemeController {
         if (!this._idleId)
             return;
         try {
-            GLib.source_remove(this._idleId);
+            GLib.Source.remove(this._idleId);
         } catch {
             // Idle may already have run.
         }

@@ -26,8 +26,16 @@ const FORBIDDEN = [
     {pattern: /\bShell\.GLSLEffect\b/, reason: 'Shell.GLSLEffect was removed; use Clutter.ShaderEffect'},
     {pattern: /\bMeta\.Rectangle\b/, reason: 'Meta.Rectangle was removed; use Mtk.Rectangle'},
     {pattern: /\bClutter\.Color\b/, reason: 'Clutter.Color was removed; use Cogl.Color'},
-    {pattern: /\bGdkPixbuf\b/, reason: 'lock screen rendering should not depend on GdkPixbuf'},
     {pattern: /button-press-event|touch-event|key-press-event|vfunc_key_press_event/, reason: 'direct Clutter event signals are deprecated; use event controllers'},
+];
+
+const SHELL_FORBIDDEN = [
+    {pattern: /gi:\/\/Gdk(?:\?|$)/, reason: 'Gdk must not be imported in the GNOME Shell process'},
+    {pattern: /gi:\/\/Gtk\b/, reason: 'Gtk must not be imported in the GNOME Shell process'},
+    {pattern: /\bGLib\.file_get_contents\b/, reason: 'shell code must not use synchronous GLib.file_get_contents'},
+    {pattern: /\.load_contents\(/, reason: 'shell code must not use synchronous Gio.File.load_contents'},
+    {pattern: /\.query_exists\(/, reason: 'shell code must not use synchronous Gio.File.query_exists'},
+    {pattern: /\.enumerate_children\(/, reason: 'shell code must not use synchronous directory enumeration'},
 ];
 
 test('extension JS avoids GNOME Shell APIs removed or deprecated by Shell 51', () => {
@@ -35,6 +43,12 @@ test('extension JS avoids GNOME Shell APIs removed or deprecated by Shell 51', (
     for (const relative of extensionJsFiles()) {
         const source = readFileSync(join(root, relative), 'utf8');
         for (const rule of FORBIDDEN) {
+            if (rule.pattern.test(source))
+                hits.push(`${relative}: ${rule.reason}`);
+        }
+        if (relative === 'prefs.js')
+            continue;
+        for (const rule of SHELL_FORBIDDEN) {
             if (rule.pattern.test(source))
                 hits.push(`${relative}: ${rule.reason}`);
         }
@@ -74,10 +88,10 @@ test('adaptive theme samples wallpaper without forbidden blur or pixbuf APIs', (
     const sampler = readFileSync(join(root, 'src/wallpaperSampler.js'), 'utf8');
     const decoder = readFileSync(join(root, 'src/wallpaperDecode.js'), 'utf8');
     const theme = readFileSync(join(root, 'src/adaptiveTheme.js'), 'utf8');
-    assert.match(decoder, /Gdk\.TextureDownloader/);
-    assert.match(decoder, /new Gdk\.TextureDownloader\(texture\)/);
+    assert.match(decoder, /GdkPixbuf\.Pixbuf\.new_from_stream_async/);
+    assert.match(decoder, /load_contents_async|read_async/);
     assert.match(sampler, /downsampleRgba/);
-    assert.doesNotMatch(sampler, /GdkPixbuf/);
-    assert.doesNotMatch(decoder, /GdkPixbuf/);
+    assert.doesNotMatch(sampler, /gi:\/\/Gdk(?:\?|$)/);
+    assert.doesNotMatch(decoder, /gi:\/\/Gdk(?:\?|$)/);
     assert.doesNotMatch(theme, /text-shadow/);
 });

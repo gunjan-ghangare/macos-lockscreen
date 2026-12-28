@@ -4,10 +4,12 @@
 
 import AccountsService from 'gi://AccountsService';
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
+import {fileExists, isIoCancelled} from './asyncIo.js';
 import {
     AVATAR_SIZE,
     BADGE_SIZE,
@@ -24,8 +26,17 @@ function initialsFromName(name) {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function iconFileExists(path) {
-    return Boolean(path) && GLib.file_test(path, GLib.FileTest.EXISTS);
+function iconFilePath(iconFile) {
+    if (!iconFile)
+        return '';
+    if (iconFile.startsWith('file:')) {
+        try {
+            return Gio.File.new_for_uri(iconFile).get_path() ?? '';
+        } catch {
+            return '';
+        }
+    }
+    return iconFile;
 }
 
 export const MacOSUserBlock = GObject.registerClass(
@@ -45,6 +56,9 @@ class MacOSUserBlock extends St.BoxLayout {
         this._onActivate = onActivate;
         this._promptVisible = false;
         this._theme = null;
+        this._destroyed = false;
+        this._syncSerial = 0;
+        this._cancellable = new Gio.Cancellable();
 
         this._userManager = AccountsService.UserManager.get_default();
         this._user = this._userManager.get_user(GLib.get_user_name());
@@ -173,6 +187,17 @@ class MacOSUserBlock extends St.BoxLayout {
     }
 
     _syncUser() {
+        this._syncUserAsync().catch(e => {
+            if (!this._destroyed && !isIoCancelled(e))
+                logError(e, 'macOS Lock Screen: failed to refresh the lock screen avatar');
+        });
+    }
+
+    async _syncUserAsync() {
+        if (this._destroyed || !this._user)
+            return;
+
+        const serial = ++this._syncSerial;
         const realName = this._user.is_loaded
             ? (this._user.get_real_name() || this._user.get_user_name())
             : GLib.get_real_name() || GLib.get_user_name();
@@ -183,7 +208,12 @@ class MacOSUserBlock extends St.BoxLayout {
         this._nameLabel.text = realName || userName || '';
 
         const iconFile = this._user.is_loaded ? this._user.get_icon_file() : null;
-        if (iconFileExists(iconFile)) {
+        const iconPath = iconFilePath(iconFile);
+        const hasIcon = Boolean(iconPath) && await fileExists(iconPath, this._cancellable);
+        if (this._destroyed || serial !== this._syncSerial)
+            return;
+
+        if (hasIcon) {
             this._avatar.style = `background-image: url("${iconFile}"); background-size: cover;`;
             this._avatar.child = null;
             this._avatar.remove_style_class_name('macos-lockscreen-avatar-fallback');
@@ -200,6 +230,14 @@ class MacOSUserBlock extends St.BoxLayout {
     }
 
     _onDestroy() {
+        this._destroyed = true;
+        this._syncSerial += 1;
+        try {
+            this._cancellable?.cancel();
+        } catch {
+            // Ignore cancellation races.
+        }
+        this._cancellable = null;
         this._settings = null;
         this._user = null;
         this._onActivate = null;
